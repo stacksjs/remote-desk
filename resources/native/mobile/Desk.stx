@@ -1,0 +1,331 @@
+<script server>
+const QUALITIES = [
+  { id: 'low', label: 'Low', detail: '960px · cellular' },
+  { id: 'balanced', label: 'Balanced', detail: '1280px · smooth' },
+  { id: 'high', label: 'High', detail: '1680px · crisp' },
+]
+</script>
+
+<script client>
+import {
+  consumePendingConnectTarget,
+  formatDeskId,
+  isValidDeskId,
+  mobileDesk,
+  normalizeDeskId,
+  readDefaultRelay,
+  readDefaultViewOnly,
+  triggerHaptic,
+  upsertSavedDesk,
+} from './desk-client'
+
+const session = state(mobileDesk.snapshot())
+const targetId = state('')
+const pin = state('')
+const alias = state('')
+const relayUrl = state(readDefaultRelay())
+const viewOnly = state(readDefaultViewOnly())
+const remoteText = state('')
+const notice = state('')
+
+onMount(() => {
+  const stop = mobileDesk.subscribe(next => session.set(next))
+  const pending = consumePendingConnectTarget()
+  if (pending) {
+    targetId.set(formatDeskId(pending.id))
+    if (pending.relayUrl) relayUrl.set(pending.relayUrl)
+    mobileDesk.connect({
+      targetDeskId: pending.id,
+      relayUrl: pending.relayUrl || relayUrl(),
+      viewOnly: viewOnly(),
+    })
+  }
+  return () => stop()
+})
+
+const inSession = () => {
+  const s = session().state
+  return s === 'connected' || s === 'view-only' || s === 'connecting' || s === 'awaiting-approval'
+}
+const canControl = () => session().state === 'connected' && !session().viewOnly
+const quality = () => session().quality
+const canConnect = () => isValidDeskId(targetId())
+
+const statusTitle = () => {
+  const s = session().state
+  if (s === 'connected') return `Connected · ${session().remoteName}`
+  if (s === 'view-only') return `Viewing · ${session().remoteName}`
+  if (s === 'awaiting-approval') return 'Waiting for approval…'
+  if (s === 'connecting') return 'Connecting to relay…'
+  if (s === 'error') return 'Connection failed'
+  return 'Connect to a Mac'
+}
+
+const statusDetail = () => {
+  const s = session()
+  if (s.state === 'connected' || s.state === 'view-only') {
+    const lat = s.latencyMs ? `${s.latencyMs}ms` : 'live'
+    const action = s.lastAction ? ` · ${s.lastAction}` : ''
+    return `${s.remoteOs || 'macOS'} · Frame #${s.frameSeq} · ${lat}${action}`
+  }
+  if (s.state === 'error') return s.error || 'Could not reach remote host'
+  return 'Enter any 9-digit Desk ID from Remote Desk on macOS.'
+}
+
+const cursorLabel = () => `Pointer ${Math.round(session().cursorX * 100)}%, ${Math.round(session().cursorY * 100)}%`
+
+const readEventText = (e: any) => typeof e === 'string' ? e : (e?.value ?? e?.text ?? e?.target?.value ?? '')
+const onIdInput = (e: any) => { targetId.set(formatDeskId(readEventText(e))) }
+const onPinInput = (e: any) => { pin.set(String(readEventText(e))) }
+const onAliasInput = (e: any) => { alias.set(String(readEventText(e))) }
+const onRemoteTextInput = (e: any) => { remoteText.set(String(readEventText(e))) }
+
+const toggleViewOnly = () => {
+  triggerHaptic('selection')
+  viewOnly.set(!viewOnly())
+}
+
+const connectDesk = () => {
+  if (!canConnect()) return
+  triggerHaptic('medium')
+  notice.set('')
+  mobileDesk.connect({
+    targetDeskId: targetId(),
+    pin: pin(),
+    relayUrl: readDefaultRelay(),
+    viewOnly: viewOnly(),
+  })
+}
+
+const disconnectDesk = () => {
+  triggerHaptic('medium')
+  mobileDesk.disconnect()
+}
+
+const saveToAddressBook = () => {
+  const id = normalizeDeskId(targetId())
+  if (!isValidDeskId(id)) return
+  triggerHaptic('selection')
+  upsertSavedDesk({
+    id,
+    alias: alias().trim() || formatDeskId(id),
+    relayUrl: readDefaultRelay(),
+    os: 'macOS',
+  })
+  alias.set('')
+  notice.set(`Saved ${formatDeskId(id)} to Address Book`)
+}
+
+const chooseQuality = (q: string) => {
+  triggerHaptic('selection')
+  mobileDesk.setQuality(q as 'low' | 'balanced' | 'high')
+}
+
+const moveUp = () => { triggerHaptic('selection'); mobileDesk.moveCursor(0, -1) }
+const moveDown = () => { triggerHaptic('selection'); mobileDesk.moveCursor(0, 1) }
+const moveLeft = () => { triggerHaptic('selection'); mobileDesk.moveCursor(-1, 0) }
+const moveRight = () => { triggerHaptic('selection'); mobileDesk.moveCursor(1, 0) }
+const leftClick = () => { triggerHaptic('light'); mobileDesk.click('left', false) }
+const doubleClick = () => { triggerHaptic('medium'); mobileDesk.click('left', true) }
+const rightClick = () => { triggerHaptic('medium'); mobileDesk.click('right', false) }
+const scrollUp = () => { triggerHaptic('selection'); mobileDesk.scroll(-60) }
+const scrollDown = () => { triggerHaptic('selection'); mobileDesk.scroll(60) }
+const centerPointer = () => { triggerHaptic('selection'); mobileDesk.centerCursor() }
+const toggleSpeed = () => { triggerHaptic('selection'); mobileDesk.toggleCursorSpeed() }
+
+const typeRemoteText = () => {
+  const value = remoteText().trim()
+  if (!value) return
+  triggerHaptic('selection')
+  mobileDesk.sendText(value)
+  remoteText.set('')
+}
+
+const pushClipboard = () => {
+  const value = remoteText().trim()
+  if (!value) return
+  triggerHaptic('selection')
+  mobileDesk.sendClipboard(value)
+  remoteText.set('')
+}
+
+const keySpotlight = () => { triggerHaptic('selection'); mobileDesk.sendKey(' ', { meta: true }, '⌘ Space') }
+const keyAppSwitch = () => { triggerHaptic('selection'); mobileDesk.sendKey('Tab', { meta: true }, '⌘ Tab') }
+const keyCopy = () => { triggerHaptic('selection'); mobileDesk.sendKey('c', { meta: true }, '⌘ C') }
+const keyPaste = () => { triggerHaptic('selection'); mobileDesk.sendKey('v', { meta: true }, '⌘ V') }
+const keyEscape = () => { triggerHaptic('selection'); mobileDesk.sendKey('Escape', undefined, 'Esc') }
+const keyEnter = () => { triggerHaptic('selection'); mobileDesk.sendKey('Enter', undefined, 'Return') }
+</script>
+
+<view class="flex-1 bg-gray-100 dark:bg-black">
+  <scroll-view class="flex-1 px-4">
+    <view class="mt-3 rounded-2xl bg-white p-4 dark:bg-gray-900">
+      <text class="text-lg font-bold text-gray-900 dark:text-gray-50" :text="statusTitle()"></text>
+      <text class="pt-1 text-xs text-gray-500 dark:text-gray-400" :text="statusDetail()"></text>
+    </view>
+
+    @if(notice())
+      <view class="mt-3 rounded-2xl border border-teal-300 bg-teal-50 p-3 dark:border-teal-800 dark:bg-teal-950">
+        <text class="text-xs text-teal-800 dark:text-teal-200" :text="notice()"></text>
+      </view>
+    @endif
+
+    @if(!inSession())
+      <text class="px-1 pb-2 pt-5 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Remote Machine</text>
+      <view class="overflow-hidden rounded-2xl bg-white dark:bg-gray-900">
+        <view class="px-4 py-3">
+          <text class="pb-1 text-xs text-gray-500 dark:text-gray-400">9-Digit Desk ID</text>
+          <text-input
+            class="rounded-xl bg-gray-100 px-3 py-2.5 text-lg font-semibold text-gray-900 dark:bg-gray-800 dark:text-gray-50"
+            placeholder="123 456 789"
+            :value="targetId()"
+            @change="onIdInput"
+          ></text-input>
+        </view>
+        <view class="border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+          <text class="pb-1 text-xs text-gray-500 dark:text-gray-400">Access PIN (optional)</text>
+          <text-input
+            class="rounded-xl bg-gray-100 px-3 py-2 text-sm text-gray-900 dark:bg-gray-800 dark:text-gray-50"
+            placeholder="Unattended PIN"
+            :value="pin()"
+            @change="onPinInput"
+          ></text-input>
+        </view>
+        <view class="border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+          <text class="pb-1 text-xs text-gray-500 dark:text-gray-400">Save label (optional)</text>
+          <text-input
+            class="rounded-xl bg-gray-100 px-3 py-2 text-sm text-gray-900 dark:bg-gray-800 dark:text-gray-50"
+            placeholder="Mac Studio (Office)"
+            :value="alias()"
+            @change="onAliasInput"
+          ></text-input>
+        </view>
+        <a class="flex-row items-center justify-between border-t border-gray-200 px-4 py-3 dark:border-gray-800" @click="toggleViewOnly">
+          <text class="text-sm text-gray-900 dark:text-gray-100">View-only mode</text>
+          <text class="text-sm font-semibold text-teal-600 dark:text-teal-400" :text="viewOnly() ? 'On' : 'Off'"></text>
+        </a>
+        <view class="flex-row gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+          <a
+            class="flex-1 items-center rounded-xl bg-teal-600 px-4 py-3"
+            :class="canConnect() ? 'flex-1 items-center rounded-xl bg-teal-600 px-4 py-3' : 'flex-1 items-center rounded-xl bg-gray-300 px-4 py-3 dark:bg-gray-700'"
+            @click="connectDesk"
+          >
+            <text class="text-sm font-semibold text-white">Connect</text>
+          </a>
+          <a class="items-center rounded-xl bg-gray-200 px-4 py-3 dark:bg-gray-800" @click="saveToAddressBook">
+            <text class="text-sm font-medium text-gray-900 dark:text-gray-100">Save</text>
+          </a>
+        </view>
+      </view>
+    @endif
+
+    @if(inSession())
+      <view class="mt-4 overflow-hidden rounded-2xl bg-black">
+        @if(session().frameDataUrl)
+          <image class="h-56 w-full" :src="session().frameDataUrl"></image>
+        @endif
+        @if(!session().frameDataUrl)
+          <view class="h-44 items-center justify-center px-6">
+            <text class="text-center text-sm text-gray-300" :text="statusTitle()"></text>
+            <text class="pt-1 text-center text-xs text-gray-500">Waiting for first screen frame from macOS host…</text>
+          </view>
+        @endif
+      </view>
+
+      <view class="mt-3 flex-row gap-2">
+        <a class="flex-1 items-center rounded-xl bg-red-600 px-4 py-3" @click="disconnectDesk">
+          <text class="text-sm font-semibold text-white">Disconnect</text>
+        </a>
+        <a class="items-center rounded-xl bg-white px-4 py-3 dark:bg-gray-900" @click="toggleSpeed">
+          <text class="text-xs font-semibold text-gray-900 dark:text-gray-100" :text="session().fastCursor ? 'Fast' : 'Precise'"></text>
+        </a>
+      </view>
+
+      @if(canControl())
+        <text class="px-1 pb-2 pt-5 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Trackpad &amp; Clicks</text>
+        <view class="rounded-2xl bg-white p-4 dark:bg-gray-900">
+          <text class="pb-3 text-center text-xs text-gray-500 dark:text-gray-400" :text="cursorLabel()"></text>
+          <view class="items-center gap-2">
+            <a class="w-24 items-center rounded-xl bg-gray-100 py-2.5 dark:bg-gray-800" @click="moveUp">
+              <text class="text-sm font-semibold text-gray-900 dark:text-gray-100">↑ Up</text>
+            </a>
+            <view class="flex-row gap-2">
+              <a class="w-24 items-center rounded-xl bg-gray-100 py-2.5 dark:bg-gray-800" @click="moveLeft">
+                <text class="text-sm font-semibold text-gray-900 dark:text-gray-100">← Left</text>
+              </a>
+              <a class="w-24 items-center rounded-xl bg-teal-600 py-2.5" @click="leftClick">
+                <text class="text-sm font-semibold text-white">Click</text>
+              </a>
+              <a class="w-24 items-center rounded-xl bg-gray-100 py-2.5 dark:bg-gray-800" @click="moveRight">
+                <text class="text-sm font-semibold text-gray-900 dark:text-gray-100">Right →</text>
+              </a>
+            </view>
+            <a class="w-24 items-center rounded-xl bg-gray-100 py-2.5 dark:bg-gray-800" @click="moveDown">
+              <text class="text-sm font-semibold text-gray-900 dark:text-gray-100">↓ Down</text>
+            </a>
+          </view>
+          <view class="mt-3 flex-row gap-2">
+            <a class="flex-1 items-center rounded-xl bg-gray-100 py-2.5 dark:bg-gray-800" @click="doubleClick">
+              <text class="text-xs font-medium text-gray-900 dark:text-gray-100">Double Click</text>
+            </a>
+            <a class="flex-1 items-center rounded-xl bg-gray-100 py-2.5 dark:bg-gray-800" @click="rightClick">
+              <text class="text-xs font-medium text-gray-900 dark:text-gray-100">Right Click</text>
+            </a>
+            <a class="flex-1 items-center rounded-xl bg-gray-100 py-2.5 dark:bg-gray-800" @click="centerPointer">
+              <text class="text-xs font-medium text-gray-900 dark:text-gray-100">Center</text>
+            </a>
+          </view>
+          <view class="mt-2 flex-row gap-2">
+            <a class="flex-1 items-center rounded-xl bg-gray-100 py-2 dark:bg-gray-800" @click="scrollUp">
+              <text class="text-xs font-medium text-gray-900 dark:text-gray-100">Scroll Up</text>
+            </a>
+            <a class="flex-1 items-center rounded-xl bg-gray-100 py-2 dark:bg-gray-800" @click="scrollDown">
+              <text class="text-xs font-medium text-gray-900 dark:text-gray-100">Scroll Down</text>
+            </a>
+          </view>
+        </view>
+
+        <text class="px-1 pb-2 pt-5 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Keyboard &amp; Shortcuts</text>
+        <view class="rounded-2xl bg-white p-4 dark:bg-gray-900">
+          <text-input
+            class="rounded-xl bg-gray-100 px-3 py-2 text-sm text-gray-900 dark:bg-gray-800 dark:text-gray-50"
+            placeholder="Type text or sync to Mac clipboard…"
+            :value="remoteText()"
+            @change="onRemoteTextInput"
+          ></text-input>
+          <view class="mt-2 flex-row gap-2">
+            <a class="flex-1 items-center rounded-xl bg-teal-600 py-2.5" @click="typeRemoteText">
+              <text class="text-xs font-semibold text-white">Send Keys</text>
+            </a>
+            <a class="flex-1 items-center rounded-xl bg-gray-200 py-2.5 dark:bg-gray-800" @click="pushClipboard">
+              <text class="text-xs font-semibold text-gray-900 dark:text-gray-100">Copy to Mac</text>
+            </a>
+          </view>
+          <view class="mt-3 flex-row gap-2">
+            <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keySpotlight"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">⌘ Space</text></a>
+            <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keyAppSwitch"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">⌘ Tab</text></a>
+            <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keyCopy"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">⌘ C</text></a>
+            <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keyPaste"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">⌘ V</text></a>
+          </view>
+          <view class="mt-2 flex-row gap-2">
+            <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keyEscape"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">Esc</text></a>
+            <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keyEnter"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">Return</text></a>
+          </view>
+        </view>
+      @endif
+
+      <text class="px-1 pb-2 pt-5 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Stream Quality</text>
+      <view class="mb-8 overflow-hidden rounded-2xl bg-white dark:bg-gray-900">
+        @foreach(QUALITIES as item)
+          <a class="flex-row items-center justify-between border-t border-gray-200 px-4 py-3 dark:border-gray-800" @click="chooseQuality('{{ item.id }}')">
+            <view class="flex-1">
+              <text class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ item.label }}</text>
+              <text class="text-xs text-gray-500 dark:text-gray-400">{{ item.detail }}</text>
+            </view>
+            <text class="w-4 text-center text-base text-teal-600 dark:text-teal-400" :text="quality() === '{{ item.id }}' ? '✓' : ''"></text>
+          </a>
+        @endforeach
+      </view>
+    @endif
+  </scroll-view>
+</view>

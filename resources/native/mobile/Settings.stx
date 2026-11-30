@@ -1,0 +1,110 @@
+<script server>
+const QUALITIES = [
+  { id: 'low', label: 'Low Bandwidth', detail: '960px JPEG · ideal for cellular' },
+  { id: 'balanced', label: 'Balanced', detail: '1280px JPEG · recommended default' },
+  { id: 'high', label: 'High Clarity', detail: '1680px JPEG · crisp Retina text' },
+]
+</script>
+
+<script client>
+import {
+  readDefaultQuality,
+  readDefaultRelay,
+  readDefaultViewOnly,
+  triggerHaptic,
+  writeDefaultQuality,
+  writeDefaultRelay,
+  writeDefaultViewOnly,
+} from './desk-client'
+
+const relayUrl = state(readDefaultRelay())
+const quality = state(readDefaultQuality())
+const viewOnly = state(readDefaultViewOnly())
+const savedNotice = state('')
+
+const readEventText = (e: any) => typeof e === 'string' ? e : (e?.value ?? e?.text ?? e?.target?.value ?? '')
+
+const onRelayChange = (e: any) => {
+  relayUrl.set(String(readEventText(e)))
+}
+
+const saveRelay = () => {
+  triggerHaptic('selection')
+  relayUrl.set(writeDefaultRelay(relayUrl()))
+  savedNotice.set('Relay address saved')
+}
+
+const chooseQuality = (id: string) => {
+  triggerHaptic('selection')
+  quality.set(writeDefaultQuality(id as 'low' | 'balanced' | 'high'))
+}
+
+const toggleViewOnly = () => {
+  triggerHaptic('selection')
+  viewOnly.set(writeDefaultViewOnly(!viewOnly()))
+}
+</script>
+
+<view class="flex-1 bg-gray-100 dark:bg-black">
+  <scroll-view class="flex-1 px-4">
+    <text class="px-1 pb-2 pt-4 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Relay Server</text>
+    <view class="overflow-hidden rounded-2xl bg-white dark:bg-gray-900">
+      <view class="px-4 py-3">
+        <text class="pb-1 text-xs text-gray-500 dark:text-gray-400">WebSocket Relay URL</text>
+        <text-input
+          class="rounded-xl bg-gray-100 px-3 py-2 text-xs text-gray-900 dark:bg-gray-800 dark:text-gray-100"
+          placeholder="wss://api.localtunnel.dev/desk/ws"
+          :value="relayUrl()"
+          @change="onRelayChange"
+        ></text-input>
+      </view>
+      <view class="border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+        <a class="items-center rounded-xl bg-teal-600 py-2.5" @click="saveRelay">
+          <text class="text-sm font-semibold text-white">Save Relay</text>
+        </a>
+      </view>
+    </view>
+
+    @if(savedNotice())
+      <view class="mt-3 rounded-2xl border border-teal-300 bg-teal-50 p-3 dark:border-teal-800 dark:bg-teal-950">
+        <text class="text-xs text-teal-800 dark:text-teal-200" :text="savedNotice()"></text>
+      </view>
+    @endif
+
+    <text class="px-1 pb-2 pt-5 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Default Stream Quality</text>
+    <view class="overflow-hidden rounded-2xl bg-white dark:bg-gray-900">
+      @foreach(QUALITIES as item)
+        <a class="flex-row items-center justify-between border-t border-gray-200 px-4 py-3 dark:border-gray-800" @click="chooseQuality('{{ item.id }}')">
+          <view class="flex-1">
+            <text class="text-base text-gray-900 dark:text-gray-100">{{ item.label }}</text>
+            <text class="pt-0.5 text-xs text-gray-500 dark:text-gray-400">{{ item.detail }}</text>
+          </view>
+          <text class="w-4 text-center text-base text-teal-600 dark:text-teal-400" :text="quality() === '{{ item.id }}' ? '✓' : ''"></text>
+        </a>
+      @endforeach
+    </view>
+
+    <text class="px-1 pb-2 pt-5 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Session Defaults</text>
+    <view class="overflow-hidden rounded-2xl bg-white dark:bg-gray-900">
+      <a class="flex-row items-center justify-between px-4 py-3" @click="toggleViewOnly">
+        <view class="flex-1">
+          <text class="text-base text-gray-900 dark:text-gray-100">Start in view-only mode</text>
+          <text class="pt-0.5 text-xs text-gray-500 dark:text-gray-400">Disable remote pointer and keyboard input by default.</text>
+        </view>
+        <text class="text-sm font-semibold text-teal-600 dark:text-teal-400" :text="viewOnly() ? 'On' : 'Off'"></text>
+      </a>
+    </view>
+
+    <text class="px-1 pb-2 pt-5 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">About</text>
+    <view class="mb-8 overflow-hidden rounded-2xl bg-white dark:bg-gray-900">
+      <view class="flex-row items-center justify-between px-4 py-3">
+        <text class="text-sm text-gray-900 dark:text-gray-100">Remote Desk</text>
+        <text class="text-sm text-gray-500 dark:text-gray-400">v0.1.0</text>
+      </view>
+      <view class="flex-row items-center justify-between border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+        <text class="text-sm text-gray-900 dark:text-gray-100">Runtime</text>
+        <text class="text-sm text-gray-500 dark:text-gray-400">Stacks · STX · Craft Native</text>
+      </view>
+    </view>
+  </scroll-view>
+</view>
