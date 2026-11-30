@@ -70,7 +70,8 @@
     "@stacksjs/stx": "0.2.978",
     "localtunnels": "^0.3.2",
     "stacks": "^0.75.735",
-    "ts-remote-desk": "github:stacksjs/ts-remote-desk#v0.1.1"
+    "ts-remote-desk": "github:stacksjs/ts-remote-desk#v0.1.1",
+    "uqr": "^0.1.3"
   },
   "workspaces": [
     "storage/framework",

@@ -59,10 +59,10 @@ async function connectRemote() {
     const res = await fetch('/api/desk/connect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ targetId: digits }),
+      body: JSON.stringify({ targetDeskId: digits }),
     })
     const data = await res.json()
-    connectStatus.set(data.ok ? `Connected to ${remoteTarget()}` : (data.error || 'Could not connect'))
+    connectStatus.set(data.success ? `Connected to ${remoteTarget()}` : (data.error || 'Could not connect'))
   }
   catch {
     connectStatus.set('Could not reach local Remote Desk agent')

@@ -64,9 +64,11 @@
       class="desk-canvas-stage"
       :class="viewerFitMode() === 'actual' ? 'is-actual' : ''"
       tabindex="0"
+      @contextmenu.prevent
       @mousemove="onDeskMouseMove($event)"
       @mousedown="onDeskMouseDown($event)"
       @mouseup="onDeskMouseUp($event)"
+      @dblclick="onDeskDoubleClick($event)"
       @wheel="onDeskWheel($event)"
       @keydown="onDeskKeyDown($event)"
       @keyup="onDeskKeyUp($event)"

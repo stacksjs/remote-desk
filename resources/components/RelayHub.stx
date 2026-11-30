@@ -70,8 +70,11 @@
 
     <section class="hub-panel">
       <header class="hub-panel-head">
-        <h2 class="hub-panel-title">Relay Endpoint</h2>
-        <button type="button" class="hub-panel-link" @click="copyRelayUrl()">Copy URL</button>
+        <h2 class="hub-panel-title">Relay &amp; Mobile Invite</h2>
+        <div class="hub-panel-actions">
+          <button type="button" class="hub-panel-link" @click="copyInviteLink()">Invite Link</button>
+          <button type="button" class="hub-panel-link" @click="copyRelayUrl()">Copy Relay</button>
+        </div>
       </header>
 
       <div class="hub-panel-body">

@@ -69,6 +69,21 @@ export function isValidDeskId(raw: string): boolean {
   return normalizeDeskId(raw).length === 9
 }
 
+export function parseInviteUrl(rawUrl: string): { id: string, relayUrl?: string, alias?: string } | null {
+  if (!rawUrl || !rawUrl.startsWith('remotedesk://')) return null
+  try {
+    const parsed = new URL(rawUrl)
+    const id = normalizeDeskId(parsed.pathname.replace(/^\/+/, '') || parsed.searchParams.get('id') || '')
+    if (!isValidDeskId(id)) return null
+    const relayUrl = parsed.searchParams.get('relay') || undefined
+    const alias = parsed.searchParams.get('name') || undefined
+    return { id, relayUrl, alias }
+  }
+  catch {
+    return null
+  }
+}
+
 export function readDefaultRelay(): string {
   try {
     return globalThis.localStorage?.getItem(RELAY_KEY) || DEFAULT_RELAY

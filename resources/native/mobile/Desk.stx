@@ -13,6 +13,7 @@ import {
   isValidDeskId,
   mobileDesk,
   normalizeDeskId,
+  parseInviteUrl,
   readDefaultRelay,
   readDefaultViewOnly,
   triggerHaptic,
@@ -30,6 +31,19 @@ const notice = state('')
 
 onMount(() => {
   const stop = mobileDesk.subscribe(next => session.set(next))
+  const applyInvite = (url: string) => {
+    const invite = parseInviteUrl(url)
+    if (!invite) return
+    targetId.set(formatDeskId(invite.id))
+    if (invite.relayUrl) relayUrl.set(invite.relayUrl)
+    if (invite.alias) alias.set(invite.alias)
+    notice.set(`Loaded invite for ${invite.alias || formatDeskId(invite.id)}`)
+    mobileDesk.connect({
+      targetDeskId: invite.id,
+      relayUrl: invite.relayUrl || relayUrl(),
+      viewOnly: viewOnly(),
+    })
+  }
   const pending = consumePendingConnectTarget()
   if (pending) {
     targetId.set(formatDeskId(pending.id))
@@ -40,6 +54,12 @@ onMount(() => {
       viewOnly: viewOnly(),
     })
   }
+  try {
+    const deepLinks = (globalThis as any).craft?.deepLinks
+    if (deepLinks?.initial) void deepLinks.initial().then((u: string) => u && applyInvite(u))
+    if (deepLinks?.onLink) deepLinks.onLink((u: string) => applyInvite(u))
+  }
+  catch {}
   return () => stop()
 })
 

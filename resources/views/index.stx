@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Remote Desk · Self-hosted remote desktop for macOS</title>
+  <title>Remote Desk · Self-hosted remote desktop for macOS, iOS &amp; Android</title>
   @appearanceBootstrap({
     storageKey: 'remote-desk-appearance',
     colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' },
@@ -11,21 +11,21 @@
   <style>
     :root {
       color-scheme: light;
-      --bg: #f5f5f7;
+      --bg: #f4f7f7;
       --surface: #ffffff;
-      --ink: #1d1d1f;
-      --muted: #55555b;
-      --line: rgba(60, 60, 67, 0.14);
-      --accent: #1c5ce0;
+      --ink: #121c1d;
+      --muted: #516062;
+      --line: rgba(18, 28, 29, 0.12);
+      --accent: #0f766e;
     }
     :root.dark {
       color-scheme: dark;
-      --bg: #111113;
-      --surface: #1d1d1f;
-      --ink: #f5f5f7;
-      --muted: #b0b0b8;
+      --bg: #0b1112;
+      --surface: #131c1e;
+      --ink: #f2f7f7;
+      --muted: #9eb0b3;
       --line: rgba(255, 255, 255, 0.12);
-      --accent: #6cb2ff;
+      --accent: #2dd4bf;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -35,18 +35,18 @@
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 980px; margin: 0 auto; padding: 32px 24px 72px; }
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 28px 24px 72px; }
     .nav {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      padding-bottom: 24px; border-bottom: 1px solid var(--line);
+      padding-bottom: 22px; border-bottom: 1px solid var(--line);
     }
     .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; text-decoration: none; color: inherit; }
     .brand-tile {
       width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
-      background: linear-gradient(155deg, #6cb2ff, #1c5ce0); color: #fff;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 4px 12px rgba(28,92,224,0.3);
+      background: linear-gradient(155deg, #2dd4bf, #0f766e); color: #fff;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 4px 12px rgba(15,118,110,0.32);
     }
-    .cta-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .cta-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .btn {
       display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px;
       border-radius: 999px; font-size: 13.5px; font-weight: 600; text-decoration: none;
@@ -54,24 +54,33 @@
       transition: transform 0.14s ease, opacity 0.14s ease;
     }
     .btn:hover { transform: translateY(-1px); }
-    .btn-primary { background: #1c5ce0; color: #fff; border-color: transparent; }
+    .btn-primary { background: #0f766e; color: #fff; border-color: transparent; }
     .hero {
-      margin-top: 32px; padding: 48px 40px; border-radius: 24px; color: #fff;
-      background: radial-gradient(circle at 20% 20%, #2a62d6 0%, #12327f 55%, #071842 100%);
-      box-shadow: 0 24px 60px rgba(7, 24, 66, 0.25);
+      margin-top: 28px; padding: 48px 42px; border-radius: 24px; color: #fff;
+      background: radial-gradient(circle at 20% 20%, #14b8a6 0%, #0f5f5a 52%, #06282a 100%);
+      box-shadow: 0 24px 60px rgba(6, 40, 42, 0.28);
     }
-    .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
-    .hero h1 { margin-top: 10px; font-size: clamp(32px, 5vw, 48px); line-height: 1.08; letter-spacing: -0.025em; max-width: 18ch; }
-    .hero p { margin-top: 14px; font-size: 16px; max-width: 54ch; color: rgba(255,255,255,0.86); }
+    .platforms { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.2);
+    }
+    .hero h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.08; letter-spacing: -0.025em; max-width: 18ch; }
+    .hero p { margin-top: 14px; font-size: 16px; max-width: 56ch; color: rgba(255,255,255,0.88); }
     .hero .cta-row { margin-top: 24px; }
-    .btn-light { background: #fff; color: #0b245e; border-color: transparent; }
+    .btn-light { background: #fff; color: #0b4a4b; border-color: transparent; }
     .btn-glass { background: rgba(255,255,255,0.14); color: #fff; border-color: rgba(255,255,255,0.22); }
-    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
-    .card {
-      padding: 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line);
-    }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
+    .card { padding: 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
     .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
     .card p { font-size: 13.5px; color: var(--muted); }
+    .cli-bar {
+      margin-top: 20px; padding: 16px 20px; border-radius: 16px; background: var(--surface);
+      border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    .cli-bar code {
+      font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: var(--accent);
+    }
     @media (max-width: 760px) {
       .hero { padding: 32px 24px; }
       .grid { grid-template-columns: 1fr; }
@@ -86,20 +95,27 @@
         <span>Remote Desk</span>
       </a>
       <div class="cta-row">
+        <a class="btn" href="/app?tab=addressbook">Address Book</a>
         <a class="btn" href="/app?tab=relay">Relay &amp; Access</a>
         <a class="btn btn-primary" href="/app">Open Remote Desk</a>
       </div>
     </header>
 
     <section class="hero">
-      <div class="eyebrow">Built with Stacks, STX, Craft &amp; ts-remote-desk</div>
+      <div class="platforms">
+        <span class="pill">macOS Native</span>
+        <span class="pill">iOS &amp; Android</span>
+        <span class="pill">Apple System Settings</span>
+        <span class="pill">Self-Updating</span>
+      </div>
       <h1>Control any Mac by its 9-digit Desk ID.</h1>
       <p>
-        Remote Desk streams your display, forwards mouse and keyboard input, syncs your clipboard, and transfers files over your own zero-storage WebSocket relay. No third-party cloud accounts required.
+        Remote Desk streams your display, forwards mouse and keyboard input, syncs your clipboard, and transfers files over your own zero-storage WebSocket relay. Control your Mac from desktop, iPhone, iPad, or Android with zero cloud accounts.
       </p>
       <div class="cta-row">
         <a class="btn btn-light" href="/app">Launch App UI</a>
         <a class="btn btn-glass" href="/app?tab=addressbook">Open Address Book</a>
+        <a class="btn btn-glass" href="/settings">Open Settings</a>
       </div>
     </section>
 
@@ -109,13 +125,21 @@
         <p>Share this Mac in one click. Every incoming session prompts for explicit full-control or view-only approval unless a salted scrypt PIN is configured.</p>
       </article>
       <article class="card">
-        <h2>Built-in Zero-Storage Relay</h2>
-        <p>Start a local WebSocket relay straight from the app or point to any self-hosted localtunnels server. Frames and credentials are never persisted.</p>
+        <h2>Built-In Zero-Storage Relay</h2>
+        <p>Start an embedded WebSocket relay directly in the app or point to any self-hosted localtunnels server. Frames and credentials are never persisted.</p>
       </article>
       <article class="card">
-        <h2>Native macOS Feel</h2>
-        <p>Built with STX and Craft with macOS vibrancy, keyboard shortcuts, saved Address Book machines, and instant stream quality switching.</p>
+        <h2>Native iOS &amp; Android</h2>
+        <p>Navigate your Mac from your phone with a precision trackpad, macOS shortcut bar, clipboard push, and deep-link invite codes.</p>
       </article>
+    </section>
+
+    <section class="cli-bar">
+      <div>
+        <strong>Host your own relay on any server:</strong>
+        <span style="color: var(--muted); font-size: 13px; margin-left: 6px;">Zero-storage signaling over WebSockets.</span>
+      </div>
+      <code>lt desk:relay --port 4443</code>
     </section>
   </div>
 </body>

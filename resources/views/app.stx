@@ -1665,6 +1665,7 @@
     .mac-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
     .desk-canvas-stage.is-actual { overflow: auto; align-items: flex-start; justify-content: flex-start; }
     .desk-canvas-stage.is-actual .desk-frame-img { max-width: none; max-height: none; width: auto; height: auto; }
+    .glass-icon-btn.is-fav { color: #fbbf24; }
     .side-update-dot {
       width: 7px;
       height: 7px;
@@ -1835,11 +1836,11 @@
 
     async function checkUpdateBadge() {
       try {
-        const autoEnabled = (() => { try { return localStorage.getItem("rd:auto-update") !== "false" } catch { return true } })()
-        const lastCheck = (() => { try { return Number(localStorage.getItem("rd:last-auto-check") || 0) } catch { return 0 } })()
+        const autoEnabled = (() => { try { return localStorage.getItem("remote-desk-auto-update") !== "false" } catch { return true } })()
+        const lastCheck = (() => { try { return Number(localStorage.getItem("remote-desk-last-auto-check") || 0) } catch { return 0 } })()
         const dayMs = 24 * 60 * 60 * 1000
         if (autoEnabled && Date.now() - lastCheck >= dayMs) {
-          try { localStorage.setItem("rd:last-auto-check", String(Date.now())) } catch {}
+          try { localStorage.setItem("remote-desk-last-auto-check", String(Date.now())) } catch {}
           const checked = await api("/api/self-update/check")
           updateAvailable.set(checked?.state === "available" || checked?.state === "installed")
           return
@@ -1898,12 +1899,14 @@
     const deskAddressBook = derived(() => deskSnapshot()?.addressBook || [])
     const filteredAddressBook = derived(() => {
       const q = addressQuery().trim().toLowerCase()
-      if (!q) return deskAddressBook()
-      return deskAddressBook().filter(e =>
-        String(e.alias || "").toLowerCase().includes(q)
-        || String(e.id || "").includes(q.replace(/\s+/g, ""))
-        || String(e.notes || "").toLowerCase().includes(q),
-      )
+      const items = !q
+        ? [...deskAddressBook()]
+        : deskAddressBook().filter(e =>
+          String(e.alias || "").toLowerCase().includes(q)
+          || String(e.id || "").includes(q.replace(/\s+/g, ""))
+          || String(e.notes || "").toLowerCase().includes(q),
+        )
+      return items.sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)))
     })
     const deskRecentSessions = derived(() => deskSnapshot()?.recentSessions || [])
     const deskPendingIncoming = derived(() => deskSnapshot()?.incomingRequest || null)
@@ -2107,6 +2110,33 @@
       }
     }
 
+    async function copyInviteLink() {
+      try {
+        const res = await api("/api/desk/qr")
+        if (!res?.url) return
+        await navigator.clipboard.writeText(res.url)
+        showToast("Copied mobile invite link")
+      }
+      catch {
+        showToast("Could not copy invite link")
+      }
+    }
+
+    async function toggleFavoriteAddress(entry) {
+      if (!entry?.id) return
+      const nextFav = !entry.favorite
+      const res = await api("/api/desk/address/upsert", {
+        id: entry.id,
+        alias: entry.alias || formatDeskCode(entry.id),
+        notes: entry.notes,
+        favorite: nextFav,
+      })
+      if (res?.success) {
+        await refreshDesk()
+        showToast(nextFav ? "Pinned to top of Address Book" : "Removed from favorites")
+      }
+    }
+
     async function removeAddress(id) {
       await api("/api/desk/address/remove", { id })
       await refreshDesk()
@@ -2183,7 +2213,9 @@
 
     function normalizedCoords(event) {
       const stage = event.currentTarget
-      const rect = stage.getBoundingClientRect()
+      const img = stage?.querySelector?.(".desk-frame-img")
+      const target = (img && img.offsetWidth > 0 && img.offsetHeight > 0) ? img : stage
+      const rect = target.getBoundingClientRect()
       if (!rect.width || !rect.height) return { x: 0.5, y: 0.5 }
       return {
         x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
@@ -2200,6 +2232,7 @@
     }
 
     function onDeskMouseDown(event) {
+      event.currentTarget?.focus?.()
       const { x, y } = normalizedCoords(event)
       const button = event.button === 2 ? "right" : event.button === 1 ? "middle" : "left"
       api("/api/desk/input", { event: { kind: "mouse_down", x, y, button } }).catch(() => {})
@@ -2209,6 +2242,12 @@
       const { x, y } = normalizedCoords(event)
       const button = event.button === 2 ? "right" : event.button === 1 ? "middle" : "left"
       api("/api/desk/input", { event: { kind: "mouse_up", x, y, button } }).catch(() => {})
+    }
+
+    function onDeskDoubleClick(event) {
+      const { x, y } = normalizedCoords(event)
+      api("/api/desk/input", { event: { kind: "mouse_down", x, y, button: "left" } }).catch(() => {})
+      api("/api/desk/input", { event: { kind: "mouse_up", x, y, button: "left" } }).catch(() => {})
     }
 
     function onDeskWheel(event) {
@@ -2304,6 +2343,7 @@
       }, 250)
 
       let appearanceChannel = null
+      let settingsChannel = null
       if (typeof BroadcastChannel === "function") {
         try {
           appearanceChannel = new BroadcastChannel(APPEARANCE_KEY)
@@ -2311,6 +2351,11 @@
             const next = ev.data?.colorMode
             if (next) applyAppearance(next === "system" ? "auto" : next)
           }
+        }
+        catch {}
+        try {
+          settingsChannel = new BroadcastChannel("remote-desk-settings")
+          settingsChannel.onmessage = () => { refreshDesk() }
         }
         catch {}
       }
@@ -2324,6 +2369,7 @@
         clearInterval(frameTimer)
         window.removeEventListener("storage", onStorage)
         if (appearanceChannel) { try { appearanceChannel.close() } catch {} }
+        if (settingsChannel) { try { settingsChannel.close() } catch {} }
       })
     })
   </script>

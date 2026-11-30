@@ -270,11 +270,22 @@
       catch {}
     }
 
+    function notifyDeskChanged() {
+      if (typeof BroadcastChannel !== 'function') return
+      try {
+        const ch = new BroadcastChannel('remote-desk-settings')
+        ch.postMessage({ type: 'settings-changed' })
+        ch.close()
+      }
+      catch {}
+    }
+
     async function saveAlias() {
       const alias = aliasInput().trim()
       if (!alias) return
       const res = await api('/api/desk/config', { alias })
       if (res?.desk) deskSnapshot.set(res.desk)
+      notifyDeskChanged()
       showToast('Machine name saved')
     }
 
@@ -283,6 +294,7 @@
       if (!relayUrl) return
       const res = await api('/api/desk/config', { relayUrl })
       if (res?.desk) deskSnapshot.set(res.desk)
+      notifyDeskChanged()
       showToast('Relay URL saved')
     }
 
@@ -290,12 +302,14 @@
       const next = { ...deskDefaultPerms(), [key]: value }
       const res = await api('/api/desk/config', { defaultPermissions: next })
       if (res?.desk) deskSnapshot.set(res.desk)
+      notifyDeskChanged()
       showToast('Permissions saved')
     }
 
     async function updateDeskFlag(key, value) {
       const res = await api('/api/desk/config', { [key]: value })
       if (res?.desk) deskSnapshot.set(res.desk)
+      notifyDeskChanged()
       showToast('Preference saved')
     }
 

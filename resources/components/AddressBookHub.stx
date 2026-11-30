@@ -65,7 +65,15 @@
 
         <div class="glass-list glass-list-scroll" :show="filteredAddressBook().length > 0">
           <div class="glass-list-row" :for="entry in filteredAddressBook()" :key="entry.id">
-            <span class="glass-list-icon" aria-hidden="true"><span class="i-f7-device-laptop"></span></span>
+            <button
+              type="button"
+              class="glass-icon-btn"
+              :class="entry.favorite ? 'is-fav' : ''"
+              aria-label="Toggle favorite"
+              @click="toggleFavoriteAddress(entry)"
+            >
+              <span :class="entry.favorite ? 'i-f7-star-fill' : 'i-f7-star'" aria-hidden="true"></span>
+            </button>
             <div class="glass-list-text">
               <span class="glass-list-name" :text="entry.alias || formatDeskCode(entry.id)"></span>
               <span class="glass-list-sub mono-num" :text="formatDeskCode(entry.id) + (entry.notes ? ' · ' + entry.notes : '')"></span>

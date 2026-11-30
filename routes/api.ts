@@ -1,5 +1,6 @@
 import type { DeskInputEvent, DeskPermissions, DeskQuality } from 'ts-remote-desk'
 import { response, route } from '@stacksjs/router'
+import { renderSVG } from 'uqr'
 import {
   ensureLocalRelayIfLoopback,
   getDeskManager,
@@ -27,6 +28,19 @@ route.post('/desk/status', () => {
     success: true,
     desk: manager.snapshot(),
     localRelay: getLocalRelayStatus(),
+  })
+})
+
+route.post('/desk/qr', () => {
+  const snap = getDeskManager().snapshot()
+  const params = new URLSearchParams()
+  if (snap.relayUrl) params.set('relay', snap.relayUrl)
+  if (snap.alias) params.set('name', snap.alias)
+  const url = `remotedesk://connect/${snap.deskId}?${params.toString()}`
+  return response.json({
+    success: true,
+    url,
+    svg: renderSVG(url, { border: 1 }),
   })
 })
 
