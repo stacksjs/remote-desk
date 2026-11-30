@@ -18,15 +18,15 @@
           <span :class="localRelay().running ? 'i-f7-stop-fill' : 'i-f7-play-fill'" aria-hidden="true"></span>
           <span :text="relayBusy() ? 'Wait' : localRelay().running ? 'Stop' : 'Start'"></span>
         </button>
-        <span class="hub-run-caption" :text="localRelay().running ? 'Local relay active' : 'Run local relay'"></span>
+        <span class="hub-run-caption" :text="localRelay().running ? 'Relay active' : 'Run local relay'"></span>
       </div>
     </div>
 
     <div class="hub-intro">
       <h1 class="hub-name">Relay &amp; Access</h1>
-      <p class="hub-headline" :text="localRelay().running ? 'Local relay on port ' + localRelay().port : 'Zero-storage signaling'"></p>
+      <p class="hub-headline" :text="localRelay().running ? 'Local relay on :' + localRelay().port : 'Zero-storage signaling'"></p>
       <p class="hub-lede">
-        Run a built-in WebSocket relay directly on this Mac or point Remote Desk to your self-hosted localtunnels server. No screen frames or credentials are ever stored.
+        Run a built-in WebSocket relay on this Mac or connect through your own self-hosted localtunnels server. No screen frames or credentials are ever stored.
       </p>
     </div>
   </section>
@@ -34,7 +34,7 @@
   <div class="hub-panels">
     <section class="hub-panel">
       <header class="hub-panel-head">
-        <h2 class="hub-panel-title">Unattended Access PIN</h2>
+        <h2 class="hub-panel-title">Unattended Access &amp; Permissions</h2>
         <span class="hub-panel-aside" :text="deskHasPin() ? 'PIN enabled' : 'Approval only'"></span>
       </header>
 
@@ -43,7 +43,7 @@
           <input
             type="password"
             class="glass-input"
-            placeholder="Set unattended PIN (4+ digits)"
+            placeholder="Set unattended PIN (4+ characters)"
             :value="newPinInput()"
             @input="newPinInput.set($event.target.value)"
           />
@@ -52,18 +52,44 @@
         </form>
 
         <p class="hub-panel-note">
-          Stored as a salted scrypt hash on this Mac. Leave blank to require an explicit click approval on every incoming request.
+          Stored locally as a salted scrypt hash. Leave blank to require explicit click approval for every session.
         </p>
+
+        <div class="hub-info-card">
+          <div class="hub-info-line">
+            <span class="hub-info-label">Screen Recording</span>
+            <button type="button" class="hub-panel-link" @click="openDeskPermission('screen-recording')" :text="deskPermissions().screenRecording ? 'Granted' : 'Open Settings'"></button>
+          </div>
+          <div class="hub-info-line">
+            <span class="hub-info-label">Accessibility Input</span>
+            <button type="button" class="hub-panel-link" @click="openDeskPermission('accessibility')" :text="deskPermissions().accessibility ? 'Granted' : 'Open Settings'"></button>
+          </div>
+        </div>
       </div>
     </section>
 
     <section class="hub-panel">
       <header class="hub-panel-head">
         <h2 class="hub-panel-title">Relay Endpoint</h2>
-        <span class="hub-panel-aside" :text="localRelay().running ? localRelay().onlineHosts + ' hosts' : 'Custom URL'"></span>
+        <button type="button" class="hub-panel-link" @click="copyRelayUrl()">Copy URL</button>
       </header>
 
       <div class="hub-panel-body">
+        <div class="hub-stats-row">
+          <div class="hub-stat">
+            <span class="hub-stat-value" :text="localRelay().running ? 'Running' : 'Standby'"></span>
+            <span class="hub-stat-label">Local relay</span>
+          </div>
+          <div class="hub-stat">
+            <span class="hub-stat-value mono-num" :text="String(localRelay().onlineHosts || 0)"></span>
+            <span class="hub-stat-label">Online hosts</span>
+          </div>
+          <div class="hub-stat">
+            <span class="hub-stat-value mono-num" :text="String(localRelay().activeSessions || 0)"></span>
+            <span class="hub-stat-label">Active sessions</span>
+          </div>
+        </div>
+
         <form class="glass-form-row" @submit.prevent="saveDeskRelay()">
           <input
             type="text"
@@ -76,7 +102,7 @@
         </form>
 
         <p class="hub-panel-note">
-          Any machine running <code>ts-remote-desk relay</code> or <code>lt desk:relay</code> can act as your private signaling server.
+          Run <code>ts-remote-desk relay</code> or <code>lt desk:relay</code> on any server for your own private signaling endpoint.
         </p>
       </div>
     </section>

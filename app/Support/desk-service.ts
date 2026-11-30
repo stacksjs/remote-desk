@@ -55,7 +55,20 @@ export function getLocalRelayStatus(): LocalRelayStatus {
 export function startLocalRelay(port = 4443): LocalRelayStatus {
   if (!localRelayInstance) {
     const relay = new DeskRelay({ host: '127.0.0.1', port })
-    relay.start()
+    try {
+      relay.start()
+    }
+    catch {
+      // If the preferred port is already occupied, bind an ephemeral local port
+      const fallback = new DeskRelay({ host: '127.0.0.1', port: 0 })
+      fallback.start()
+      localRelayInstance = fallback
+      registerShutdown()
+      const status = getLocalRelayStatus()
+      if (status.url)
+        getDeskManager().updateConfig({ relayUrl: status.url })
+      return status
+    }
     localRelayInstance = relay
     registerShutdown()
   }
@@ -64,6 +77,29 @@ export function startLocalRelay(port = 4443): LocalRelayStatus {
     getDeskManager().updateConfig({ relayUrl: status.url })
   }
   return status
+}
+
+/**
+ * When the configured relay points at loopback (default ws://127.0.0.1:4443/desk/ws)
+ * and no embedded relay is running yet, spin it up automatically so one-click
+ * "Share" works out of the box with zero manual server setup.
+ */
+export function ensureLocalRelayIfLoopback(): LocalRelayStatus {
+  if (localRelayInstance)
+    return getLocalRelayStatus()
+
+  const snap = getDeskManager().snapshot()
+  try {
+    const parsed = new URL(snap.relayUrl)
+    if (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') {
+      const requestedPort = parsed.port ? Number.parseInt(parsed.port, 10) : 4443
+      return startLocalRelay(Number.isInteger(requestedPort) ? requestedPort : 4443)
+    }
+  }
+  catch {
+    // Non-loopback or invalid URL: let DeskManager report connection status directly
+  }
+  return getLocalRelayStatus()
 }
 
 export function stopLocalRelay(): LocalRelayStatus {

@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings</title>
+  @appearanceBootstrap({
+    storageKey: 'remote-desk-appearance',
+    colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' },
+  })
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      font-family: -apple-system, 'SF Pro Text', BlinkMacSystemFont, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .rd-inline-form { display: inline-flex; align-items: center; gap: 8px; }
+    .rd-input {
+      height: 26px;
+      min-width: 170px;
+      padding: 0 9px;
+      border-radius: 6px;
+      border: 1px solid var(--stx-mac-line, rgba(60, 60, 67, 0.18));
+      background: var(--stx-mac-surface, #fff);
+      color: var(--stx-mac-ink, #1d1d1f);
+      font: inherit;
+      font-size: 12.5px;
+    }
+    .rd-select {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--stx-mac-line, rgba(60, 60, 67, 0.18));
+      background: var(--stx-mac-surface, #fff);
+      color: var(--stx-mac-ink, #1d1d1f);
+      font: inherit;
+      font-size: 12.5px;
+    }
+    .rd-btn {
+      height: 26px;
+      padding: 0 11px;
+      border-radius: 6px;
+      border: 1px solid var(--stx-mac-line, rgba(60, 60, 67, 0.18));
+      background: var(--stx-mac-surface, #fff);
+      color: var(--stx-mac-ink, #1d1d1f);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: default;
+      white-space: nowrap;
+    }
+    .rd-btn:hover { filter: brightness(0.96); }
+    .rd-val {
+      font-size: 12.5px;
+      color: var(--stx-mac-ink-secondary, #636366);
+      font-variant-numeric: tabular-nums;
+    }
+    .rd-mono { font-family: 'SF Mono', Menlo, ui-monospace, monospace; }
+    .rd-toast {
+      position: fixed;
+      right: 16px;
+      bottom: 14px;
+      z-index: 90;
+      padding: 7px 12px;
+      border-radius: 999px;
+      background: rgba(24, 24, 28, 0.9);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <SettingsWindow title="Settings" storageKey="remote-desk" presentation="window">
+    <template #sidebar>
+      <SettingsSidebarGroup>
+        <SettingsSidebarItem id="general" label="General" icon="i-f7-gear-alt-fill" symbol="gearshape.fill" tone="grey" />
+        <SettingsSidebarItem id="appearance" label="Appearance" icon="i-f7-circle-lefthalf-fill" symbol="circle.lefthalf.filled" tone="ink" />
+        <SettingsSidebarItem id="permissions" label="Permissions &amp; Relay" icon="i-f7-lock-shield-fill" symbol="lock.shield.fill" tone="blue" />
+      </SettingsSidebarGroup>
+
+      <SettingsSidebarGroup>
+        <SettingsSidebarItem id="software-update" label="Software Update" icon="i-f7-arrow-down-circle-fill" symbol="arrow.down.circle.fill" tone="green" />
+        <SettingsSidebarItem id="about" label="About" icon="i-f7-info-circle-fill" symbol="info.circle.fill" tone="grey" />
+      </SettingsSidebarGroup>
+    </template>
+
+    <SettingsPane id="general" title="General" active>
+      <SettingsGroup header="Identity" footer="Displayed to remote peers when they request access to this Mac.">
+        <SettingsRow label="Machine name" description="Friendly name shown in the top bar and approval prompts." icon="i-f7-device-laptop" tone="blue" setting="desk-alias" keywords="name hostname identity">
+          <form class="rd-inline-form" @submit.prevent="saveAlias()">
+            <input type="text" class="rd-input" placeholder="e.g. Chris MacBook Pro" :value="aliasInput()" @input="aliasInput.set($event.target.value)" />
+            <button type="submit" class="rd-btn">Save</button>
+          </form>
+        </SettingsRow>
+        <SettingsRow label="This Mac's Desk ID" description="Share this 9-digit code so approved peers can connect." icon="i-f7-desktopcomputer" tone="indigo" setting="desk-id" keywords="code id address">
+          <span class="rd-val rd-mono" :text="deskFormattedId()"></span>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <SettingsGroup header="Session Defaults" footer="Incoming viewers still require explicit approval unless an unattended PIN is set.">
+        <SettingsRow label="Allow keyboard and mouse input" description="Let approved peers control the cursor and type on this Mac." icon="i-f7-keyboard" tone="blue" setting="desk-input" keywords="mouse cursor control">
+          <Switch variant="mac" :checked="Boolean(deskDefaultPerms().control)" @change="updateDeskPerm('control', Boolean($event.detail ?? $event))" />
+        </SettingsRow>
+        <SettingsRow label="Allow clipboard sync" description="Permit bidirectional clipboard sync during active sessions." icon="i-f7-doc-on-doc" tone="grey" setting="desk-clipboard" keywords="copy paste">
+          <Switch variant="mac" :checked="Boolean(deskDefaultPerms().clipboard)" @change="updateDeskPerm('clipboard', Boolean($event.detail ?? $event))" />
+        </SettingsRow>
+        <SettingsRow label="Allow file transfer" description="Accept files sent to your Downloads folder during a session." icon="i-f7-folder-fill" tone="blue" setting="desk-files" keywords="upload download">
+          <Switch variant="mac" :checked="Boolean(deskDefaultPerms().fileTransfer)" @change="updateDeskPerm('fileTransfer', Boolean($event.detail ?? $event))" />
+        </SettingsRow>
+        <SettingsRow label="Default stream quality" description="Balanced keeps text sharp while staying responsive over Wi-Fi." icon="i-f7-waveform-path-ecg" tone="green" setting="desk-quality" keywords="fps bitrate lossless">
+          <select class="rd-select" :value="deskDefaultQuality()" @change="updateDeskFlag('quality', $event.target.value)">
+            <option value="lossless">Lossless</option>
+            <option value="high">High</option>
+            <option value="balanced">Balanced</option>
+            <option value="low">Low</option>
+          </select>
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsPane>
+
+    <SettingsPane id="appearance" title="Appearance">
+      <SettingsGroup header="Theme" footer="Matches macOS automatically or pins light or dark mode across all Remote Desk windows.">
+        <SettingsRow label="Appearance" layout="stacked" setting="appearance" keywords="theme dark light system">
+          <AppearancePicker :value="appearanceMode()" label="Appearance" @change="applyAppearance($event.detail ?? $event)" />
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsPane>
+
+    <SettingsPane id="permissions" title="Permissions &amp; Relay">
+      <SettingsGroup header="macOS Permissions" footer="macOS requires explicit system approval before any app can capture the display or inject cursor events.">
+        <SettingsRow label="Screen Recording" description="Streams this display to approved remote peers." icon="i-f7-eye-fill" tone="blue" setting="perm-screen" keywords="privacy capture display">
+          <button type="button" class="rd-btn" @click="openPermission('screen-recording')" :text="deskPermissions().screenRecording ? 'Granted' : 'Open Settings'"></button>
+        </SettingsRow>
+        <SettingsRow label="Accessibility" description="Allows approved peers to move the cursor and type." icon="i-f7-keyboard" tone="indigo" setting="perm-accessibility" keywords="privacy input control">
+          <button type="button" class="rd-btn" @click="openPermission('accessibility')" :text="deskPermissions().accessibility ? 'Granted' : 'Open Settings'"></button>
+        </SettingsRow>
+      </SettingsGroup>
+
+      <SettingsGroup header="Relay Endpoint" footer="Zero-storage WebSocket relay used to pair hosts and viewers.">
+        <SettingsRow label="Relay URL" setting="relay-url" keywords="websocket server host">
+          <form class="rd-inline-form" @submit.prevent="saveRelayUrl()">
+            <input type="text" class="rd-input rd-mono" :value="relayInput()" @input="relayInput.set($event.target.value)" />
+            <button type="submit" class="rd-btn">Save</button>
+          </form>
+        </SettingsRow>
+        <SettingsRow label="Unattended PIN" description="Stored as a salted scrypt hash on this Mac." setting="unattended-pin" keywords="password access">
+          <span class="rd-val" :text="deskHasPin() ? 'PIN configured' : 'Approval required'"></span>
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsPane>
+
+    <SettingsPane id="software-update" title="Software Update">
+      <SettingsGroup header="Remote Desk Updates" footer="Checks GitHub Releases (stacksjs/remote-desk). Packaged macOS builds verify SHA-256 and code signature before replacing the app bundle.">
+        <SettingsUpdateRow
+          appName="Remote Desk"
+          :status="updateStatus()"
+          @check="checkUpdate()"
+          @install="installUpdate()"
+          @relaunch="relaunchApp()"
+        />
+        <SettingsRow label="Check for updates automatically" description="Check once a day in the background. Nothing installs without your confirmation." icon="i-f7-clock-fill" tone="green" setting="auto-check-updates" keywords="automatic daily check">
+          <Switch variant="mac" :checked="autoCheckUpdates()" @change="setAutoCheckUpdates(Boolean($event.detail ?? $event))" />
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsPane>
+
+    <SettingsPane id="about" title="About">
+      <SettingsGroup header="Remote Desk" footer="Local-first remote desktop built with Stacks, STX, Craft, and ts-remote-desk.">
+        <SettingsRow label="Application" setting="about-app">
+          <span class="rd-val">Remote Desk</span>
+        </SettingsRow>
+        <SettingsRow label="Version" setting="about-version">
+          <span class="rd-val rd-mono" :text="updateStatus()?.currentVersion || '0.1.0'"></span>
+        </SettingsRow>
+        <SettingsRow label="Engine" setting="about-engine">
+          <span class="rd-val rd-mono">ts-remote-desk</span>
+        </SettingsRow>
+        <SettingsRow label="Repository" setting="about-repo">
+          <span class="rd-val rd-mono">stacksjs/remote-desk</span>
+        </SettingsRow>
+      </SettingsGroup>
+    </SettingsPane>
+  </SettingsWindow>
+
+  <div class="rd-toast" :show="Boolean(toast())" :text="toast()" aria-live="polite"></div>
+
+  <script client>
+    const APPEARANCE_KEY = 'remote-desk-appearance'
+    const AUTO_UPDATE_KEY = 'remote-desk-auto-update'
+
+    function readStoredAppearance() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(APPEARANCE_KEY) || '{}')
+        if (raw.colorMode === 'light' || raw.colorMode === 'dark') return raw.colorMode
+      }
+      catch {}
+      return 'auto'
+    }
+
+    const appearanceMode = state(readStoredAppearance())
+    const autoCheckUpdates = state((() => { try { return localStorage.getItem(AUTO_UPDATE_KEY) !== 'false' } catch { return true } })())
+    const deskSnapshot = state(null)
+    const aliasInput = state('')
+    const relayInput = state('')
+    const updateStatus = state({ currentVersion: '0.1.0', state: 'idle', selfUpdating: false })
+    const toast = state('')
+    let toastTimer = null
+
+    const deskFormattedId = derived(() => deskSnapshot()?.formattedDeskId || '--- --- ---')
+    const deskHasPin = derived(() => Boolean(deskSnapshot()?.hasUnattendedPin))
+    const deskPermissions = derived(() => deskSnapshot()?.systemPermissions || { screenRecording: false, accessibility: false })
+    const deskDefaultPerms = derived(() => deskSnapshot()?.defaultPermissions || { control: true, clipboard: true, fileTransfer: true, audio: false })
+    const deskDefaultQuality = derived(() => deskSnapshot()?.quality || 'balanced')
+
+    function showToast(msg) {
+      toast.set(msg)
+      if (toastTimer) clearTimeout(toastTimer)
+      toastTimer = setTimeout(() => toast.set(''), 2200)
+    }
+
+    async function api(pathname, payload = {}) {
+      const res = await fetch(pathname, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      return res.json()
+    }
+
+    function applyAppearance(next) {
+      const mode = next === 'light' || next === 'dark' ? next : 'auto'
+      appearanceMode.set(mode)
+      const stored = mode === 'auto' ? 'system' : mode
+      try { localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ colorMode: stored })) } catch {}
+      const prefersDark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
+      const isDark = stored === 'dark' || (stored === 'system' && prefersDark)
+      document.documentElement.classList.toggle('dark', isDark)
+      document.documentElement.setAttribute('color-mode', isDark ? 'dark' : 'light')
+      try { globalThis.craft?.window?.setAppearance?.(stored) } catch {}
+      if (typeof BroadcastChannel === 'function') {
+        try {
+          const ch = new BroadcastChannel('remote-desk-appearance')
+          ch.postMessage({ colorMode: stored })
+          ch.close()
+        }
+        catch {}
+      }
+    }
+
+    function setAutoCheckUpdates(enabled) {
+      autoCheckUpdates.set(enabled)
+      try { localStorage.setItem(AUTO_UPDATE_KEY, enabled ? 'true' : 'false') } catch {}
+      showToast(enabled ? 'Daily update checks enabled' : 'Automatic checks paused')
+    }
+
+    async function refreshDesk() {
+      try {
+        const res = await api('/api/desk/status')
+        if (res?.desk) {
+          deskSnapshot.set(res.desk)
+          if (!aliasInput()) aliasInput.set(res.desk.alias || '')
+          if (!relayInput()) relayInput.set(res.desk.relayUrl || '')
+        }
+      }
+      catch {}
+    }
+
+    async function saveAlias() {
+      const alias = aliasInput().trim()
+      if (!alias) return
+      const res = await api('/api/desk/config', { alias })
+      if (res?.desk) deskSnapshot.set(res.desk)
+      showToast('Machine name saved')
+    }
+
+    async function saveRelayUrl() {
+      const relayUrl = relayInput().trim()
+      if (!relayUrl) return
+      const res = await api('/api/desk/config', { relayUrl })
+      if (res?.desk) deskSnapshot.set(res.desk)
+      showToast('Relay URL saved')
+    }
+
+    async function updateDeskPerm(key, value) {
+      const next = { ...deskDefaultPerms(), [key]: value }
+      const res = await api('/api/desk/config', { defaultPermissions: next })
+      if (res?.desk) deskSnapshot.set(res.desk)
+      showToast('Permissions saved')
+    }
+
+    async function updateDeskFlag(key, value) {
+      const res = await api('/api/desk/config', { [key]: value })
+      if (res?.desk) deskSnapshot.set(res.desk)
+      showToast('Preference saved')
+    }
+
+    async function openPermission(kind) {
+      await api('/api/desk/permissions/open', { kind })
+      showToast('Opened System Settings')
+    }
+
+    async function refreshUpdateStatus() {
+      try {
+        const res = await api('/api/self-update/status')
+        if (res?.state) updateStatus.set(res)
+      }
+      catch {}
+    }
+
+    async function checkUpdate() {
+      updateStatus.set({ ...updateStatus(), state: 'checking', error: undefined })
+      try {
+        const res = await api('/api/self-update/check')
+        if (res?.state) updateStatus.set(res)
+      }
+      catch {
+        updateStatus.set({ ...updateStatus(), state: 'error', error: 'Could not reach the update service.' })
+      }
+    }
+
+    async function installUpdate() {
+      try {
+        const res = await api('/api/self-update/install')
+        if (res?.state) updateStatus.set(res)
+      }
+      catch {}
+    }
+
+    async function relaunchApp() {
+      await api('/api/self-update/relaunch')
+    }
+
+    onMount(() => {
+      const requestedPane = new URLSearchParams(location.search).get('pane')
+      if (requestedPane) {
+        setTimeout(() => {
+          document.querySelector(`[data-settings-item="${CSS.escape(requestedPane)}"]`)?.click()
+        }, 0)
+      }
+      refreshDesk()
+      refreshUpdateStatus()
+      const timer = setInterval(() => {
+        const st = updateStatus()?.state
+        if (st === 'downloading' || st === 'installing') refreshUpdateStatus()
+      }, 750)
+      onDestroy(() => clearInterval(timer))
+    })
+  </script>
+</body>
+</html>

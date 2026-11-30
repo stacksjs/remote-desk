@@ -12,24 +12,30 @@ afterAll(() => {
 })
 
 describe('Remote Desk Stacks app', () => {
-  it('initializes DeskManager and local DeskRelay cleanly', async () => {
-    const { getDeskManager, startLocalRelay, stopLocalRelay } = await import('../app/Support/desk-service')
+  it('initializes DeskManager, auto-relay, and selfUpdater cleanly', async () => {
+    const { ensureLocalRelayIfLoopback, getDeskManager, stopLocalRelay } = await import('../app/Support/desk-service')
+    const { selfUpdater } = await import('../app/Support/self-update')
+
     const mgr = getDeskManager()
     const snap = mgr.snapshot()
     expect(snap.deskId).toMatch(/^\d{9}$/)
     expect(snap.formattedDeskId).toMatch(/^\d{3} \d{3} \d{3}$/)
 
-    const relay = startLocalRelay(0)
+    mgr.updateConfig({ relayUrl: 'ws://127.0.0.1:0/desk/ws' })
+    const relay = ensureLocalRelayIfLoopback()
     expect(relay.running).toBe(true)
     expect(relay.port).toBeGreaterThan(0)
+    expect(stopLocalRelay().running).toBe(false)
 
-    const stopped = stopLocalRelay()
-    expect(stopped.running).toBe(false)
+    const update = await selfUpdater.getStatus()
+    expect(update.state).toBe('idle')
+    expect(update.repository).toBe('stacksjs/remote-desk')
   })
 
-  it('renders STX desktop app and landing page with @stacksjs/components', async () => {
+  it('renders both main app and standalone Apple System Settings window with self-update row', async () => {
     const root = path.resolve(import.meta.dir, '..')
     const cfg = await loadStxConfig(root)
+
     const appHtml = await renderTemplate(path.join(root, 'resources/views/app.stx'), {
       injectCSS: true,
       processClientScripts: true,
@@ -39,6 +45,15 @@ describe('Remote Desk Stacks app', () => {
     expect(appHtml).toContain('Address Book')
     expect(appHtml).toContain('Relay &amp; Access')
     expect(appHtml).toContain('i-f7-desktopcomputer')
-    expect(appHtml).toContain('mac-switch')
+
+    const settingsHtml = await renderTemplate(path.join(root, 'resources/views/settings.stx'), {
+      injectCSS: true,
+      processClientScripts: true,
+      options: { ...cfg, componentsDir: path.join(root, 'resources/components') },
+    })
+    expect(settingsHtml).toContain('data-stx-settings')
+    expect(settingsHtml).toContain('Software Update')
+    expect(settingsHtml).toContain('Check Now')
+    expect(settingsHtml).toContain('mac-switch')
   })
 })

@@ -1642,7 +1642,51 @@
     }
   </style>
   <style>
-    .hub-stage-compact { min-height: 220px; }
+    /* ---------- Window-Height & Compact Rhythm Optimizations ---------- */
+    .hub {
+      gap: clamp(12px, 2.2cqh, 22px);
+      padding: clamp(10px, 1.8cqh, 20px) clamp(20px, 3.2cqw, 34px) clamp(14px, 2.2cqh, 22px);
+    }
+    .hub-stage-compact { min-height: 0; }
+    .hub-panel { min-height: 0; }
+    .hub-panel-actions { display: inline-flex; align-items: center; gap: 6px; }
+    .settings-page { max-width: 740px; }
+    .settings-inline-form { display: inline-flex; align-items: center; gap: 8px; }
+    .mac-input {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--surface-inset);
+      color: var(--ink);
+      font-size: 12.5px;
+      min-width: 170px;
+    }
+    .mac-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .desk-canvas-stage.is-actual { overflow: auto; align-items: flex-start; justify-content: flex-start; }
+    .desk-canvas-stage.is-actual .desk-frame-img { max-width: none; max-height: none; width: auto; height: auto; }
+    .side-update-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #ff453a;
+      box-shadow: 0 0 0 2px rgb(255 69 58 / .25);
+      flex: none;
+    }
+
+    @container page (max-height: 660px) {
+      .hub { justify-content: flex-start; gap: 12px; padding: 10px 22px 14px; }
+      .hub-stage { grid-template-columns: 146px minmax(0, 1fr); gap: 20px; }
+      .hub-orb { width: 108px; height: 108px; }
+      .hub-orb-icon { width: 44px; height: 44px; }
+      .hub-run-button { width: 64px; height: 64px; font-size: 12px; }
+      .hub-headline { font-size: clamp(24px, 3.2cqw, 32px); }
+      .hub-lede { font-size: 13px; margin-bottom: 10px; }
+      .hub-feature { padding: 8px 12px; }
+      .hub-panel { padding: 14px 16px; }
+      .hub-panel-body { gap: 9px; }
+      .hub-stat { padding: 8px 10px; }
+    }
   </style>
 </head>
 <body>
@@ -1659,7 +1703,6 @@
           <DeskHub />
           <AddressBookHub />
           <RelayHub />
-          <SettingsSheet />
         </main>
       </div>
     </div>
@@ -1674,17 +1717,18 @@
 
   <script client>
     const APPEARANCE_KEY = "remote-desk-appearance"
+    const SETTINGS_STORAGE_KEY = "remote-desk"
     const TAB_META = {
       desk: { title: "Remote Desk", tone: "desk" },
       addressbook: { title: "Address Book", tone: "overview" },
       relay: { title: "Relay & Access", tone: "tunnels" },
-      settings: { title: "Settings", tone: "" },
     }
 
     const searchParams = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams()
-    const initialTab = ["desk", "addressbook", "relay", "settings"].includes(searchParams.get("tab") || "")
+    const initialTab = ["desk", "addressbook", "relay"].includes(searchParams.get("tab") || "")
       ? (searchParams.get("tab") || "desk")
       : "desk"
+    const updateAvailable = state(false)
 
     const activeTab = state(initialTab)
     const navHistory = state([initialTab])
@@ -1755,6 +1799,48 @@
       document.documentElement.classList.toggle("sidebar-collapsed", next)
     }
 
+    function openSettings(pane) {
+      const url = new URL("/settings", location.origin)
+      if (pane) url.searchParams.set("pane", pane)
+      const craftOpen = globalThis.craft?.window?.open
+      if (typeof craftOpen === "function") {
+        craftOpen.call(globalThis.craft.window, {
+          name: "settings",
+          title: "Settings",
+          url: url.toString(),
+          width: 715,
+          height: 640,
+          minWidth: 660,
+          minHeight: 460,
+          titlebarHidden: true,
+          webWindowMaterial: true,
+          chromeControls: false,
+          persistentStorage: true,
+        }).then(() => {
+          if (pane && typeof BroadcastChannel === "function") {
+            try {
+              const ch = new BroadcastChannel(`stx:settings-window:${SETTINGS_STORAGE_KEY}`)
+              ch.postMessage({ pane })
+              ch.close()
+            }
+            catch {}
+          }
+        }).catch(() => {
+          window.open(url.toString(), "remote-desk-settings", "width=715,height=640,resizable=yes")
+        })
+        return
+      }
+      window.open(url.toString(), "remote-desk-settings", "width=715,height=640,resizable=yes")
+    }
+
+    async function checkUpdateBadge() {
+      try {
+        const res = await api("/api/self-update/status")
+        updateAvailable.set(res?.state === "available" || res?.state === "installed")
+      }
+      catch {}
+    }
+
     function toggleProfileMenu() { profileMenuOpen.update(v => !v) }
     function closeProfileMenu() { profileMenuOpen.set(false) }
 
@@ -1783,9 +1869,13 @@
     const deskViewOnly = state(false)
     const addrNameInput = state("")
     const addrIdInput = state("")
+    const addrNotesInput = state("")
+    const addressQuery = state("")
+    const aliasInput = state("")
     const newPinInput = state("")
     const deskRelayInput = state("")
     const deskFrameUrl = state("")
+    const viewerFitMode = state("fit")
     let lastMouseMoveAt = 0
 
     const deskFormattedId = derived(() => deskSnapshot()?.formattedDeskId || "--- --- ---")
@@ -1797,6 +1887,15 @@
     const deskDefaultPerms = derived(() => deskSnapshot()?.defaultPermissions || { control: true, clipboard: true, fileTransfer: true, audio: false })
     const deskDefaultQuality = derived(() => deskSnapshot()?.quality || "balanced")
     const deskAddressBook = derived(() => deskSnapshot()?.addressBook || [])
+    const filteredAddressBook = derived(() => {
+      const q = addressQuery().trim().toLowerCase()
+      if (!q) return deskAddressBook()
+      return deskAddressBook().filter(e =>
+        String(e.alias || "").toLowerCase().includes(q)
+        || String(e.id || "").includes(q.replace(/\s+/g, ""))
+        || String(e.notes || "").toLowerCase().includes(q),
+      )
+    })
     const deskRecentSessions = derived(() => deskSnapshot()?.recentSessions || [])
     const deskPendingIncoming = derived(() => deskSnapshot()?.incomingRequest || null)
     const deskSession = derived(() => deskSnapshot()?.session || null)
@@ -1823,12 +1922,66 @@
       return digits.length === 9 ? `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 9)}` : (id || "")
     }
 
+    function formatPartialDeskCode(raw) {
+      const digits = String(raw || "").replace(/\D+/g, "").slice(0, 9)
+      if (digits.length > 6) return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`
+      if (digits.length > 3) return `${digits.slice(0, 3)} ${digits.slice(3)}`
+      return digits
+    }
+
+    function onDeskIdInput(value) {
+      deskTargetInput.set(formatPartialDeskCode(value))
+    }
+
+    function onAddrIdInput(value) {
+      addrIdInput.set(formatPartialDeskCode(value))
+    }
+
+    function formatDuration(seconds) {
+      const n = Math.max(0, Math.floor(Number(seconds || 0)))
+      if (n < 60) return `${n}s`
+      const m = Math.floor(n / 60)
+      const s = n % 60
+      return `${m}m ${s}s`
+    }
+
+    async function copyRelayUrl() {
+      const url = deskRelayUrl()
+      try {
+        await navigator.clipboard.writeText(url)
+        showToast("Copied relay URL")
+      }
+      catch {
+        showToast(url)
+      }
+    }
+
+    async function saveAlias() {
+      const alias = aliasInput().trim()
+      if (!alias) return
+      const res = await api("/api/desk/config", { alias })
+      if (res?.desk) deskSnapshot.set(res.desk)
+      showToast("Machine name updated")
+    }
+
+    function toggleViewerFit() {
+      viewerFitMode.set(viewerFitMode() === "fit" ? "actual" : "fit")
+    }
+
+    function toggleFullscreenViewer() {
+      const el = document.getElementById("desk-viewer-stage")
+      if (!el) return
+      if (document.fullscreenElement) document.exitFullscreen?.()
+      else el.requestFullscreen?.()
+    }
+
     async function refreshDesk() {
       try {
         const res = await api("/api/desk/status")
         if (res?.desk) {
           deskSnapshot.set(res.desk)
           if (!deskRelayInput()) deskRelayInput.set(res.desk.relayUrl || "")
+          if (!aliasInput()) aliasInput.set(res.desk.alias || "")
         }
         if (res?.localRelay) localRelay.set(res.localRelay)
       }
@@ -1926,11 +2079,17 @@
     async function saveAddressEntry() {
       const alias = addrNameInput().trim()
       const id = addrIdInput().trim()
+      const notes = addrNotesInput().trim()
       if (!id) return
-      const res = await api("/api/desk/address/upsert", { id, alias: alias || formatDeskCode(id) })
+      const res = await api("/api/desk/address/upsert", {
+        id,
+        alias: alias || formatDeskCode(id),
+        notes: notes || undefined,
+      })
       if (res?.success) {
         addrNameInput.set("")
         addrIdInput.set("")
+        addrNotesInput.set("")
         await refreshDesk()
         showToast("Saved to Address Book")
       }
@@ -2116,7 +2275,7 @@
       if (event.key === "1") { event.preventDefault(); selectTab("desk") }
       else if (event.key === "2") { event.preventDefault(); selectTab("addressbook") }
       else if (event.key === "3") { event.preventDefault(); selectTab("relay") }
-      else if (event.key === ",") { event.preventDefault(); selectTab("settings") }
+      else if (event.key === ",") { event.preventDefault(); openSettings() }
       else if (event.key === "[") { event.preventDefault(); goBack() }
       else if (event.key === "]") { event.preventDefault(); goForward() }
     }, { target: window })
@@ -2129,13 +2288,33 @@
 
     onMount(() => {
       refreshDesk()
+      checkUpdateBadge()
       const pollTimer = setInterval(() => { refreshDesk() }, 4000)
       const frameTimer = setInterval(() => {
         if (deskSessionActive()) pollDeskFrame()
       }, 250)
+
+      let appearanceChannel = null
+      if (typeof BroadcastChannel === "function") {
+        try {
+          appearanceChannel = new BroadcastChannel(APPEARANCE_KEY)
+          appearanceChannel.onmessage = (ev) => {
+            const next = ev.data?.colorMode
+            if (next) applyAppearance(next === "system" ? "auto" : next)
+          }
+        }
+        catch {}
+      }
+      const onStorage = (ev) => {
+        if (ev.key === APPEARANCE_KEY) applyAppearance(readStoredAppearance())
+      }
+      window.addEventListener("storage", onStorage)
+
       onDestroy(() => {
         clearInterval(pollTimer)
         clearInterval(frameTimer)
+        window.removeEventListener("storage", onStorage)
+        if (appearanceChannel) { try { appearanceChannel.close() } catch {} }
       })
     })
   </script>

@@ -1,12 +1,12 @@
 import type { DesktopConfig } from '@stacksjs/types'
 
 /**
- * The Mac app: native Craft screens in resources/native plus the STX desktop
- * views in resources/views/app.stx, backed by this app's local API agent.
+ * Desktop configuration for Remote Desk.
  *
- * `bun run dev:desktop` opens the native Mac app;
- * `bun run dev` runs the STX web & desktop UI locally;
- * `bun run build:desktop` builds a signed `.app` bundle.
+ * - `webview`: Craft desktop window hosting the full STX app at `/app` with a
+ *   tight, zero-waste 1060x660 default window and hidden macOS titlebar.
+ * - `macos`: Native Craft AppKit host (`resources/native/Main.stx`) backed by
+ *   the same loopback API agent (`routes/api.ts` + `app/Desktop/Agent.ts`).
  */
 export default {
   macos: {
@@ -14,6 +14,28 @@ export default {
     bundleId: 'org.stacksjs.remote-desk',
     agent: true,
     nativeScreens: ['Main'],
-    window: { width: 1180, height: 760, minWidth: 720, minHeight: 500 },
+    window: { width: 1060, height: 660, minWidth: 740, minHeight: 540 },
+  },
+  webview: {
+    appName: 'Remote Desk',
+    appId: 'org.stacksjs.remote-desk',
+    description: 'Self-hosted remote desktop for macOS built with Stacks, STX, Craft, and ts-remote-desk.',
+    window: {
+      title: 'Remote Desk',
+      width: 1060,
+      height: 660,
+      titlebarHidden: true,
+    },
+    agent: {
+      startPath: '/app',
+      appRoutes: true,
+      views: 'resources/views',
+      components: ['resources/components'],
+    },
+    macos: {
+      bundleId: 'org.stacksjs.remote-desk',
+      minimumSystemVersion: '15.0',
+      category: 'public.app-category.utilities',
+    },
   },
 } satisfies DesktopConfig

@@ -19,7 +19,7 @@
       <div class="desk-viewer-meta">
         <span class="live-badge">
           <span class="live-dot"></span>
-          <span :text="deskSession()?.remoteName || deskSession()?.remoteDeskId || 'Remote Desk'"></span>
+          <span :text="deskSession()?.remoteName || formatDeskCode(deskSession()?.remoteDeskId || '') || 'Remote Desk'"></span>
         </span>
         <span class="desk-viewer-stat" :text="deskViewerStats()"></span>
       </div>
@@ -30,6 +30,9 @@
           <button type="button" class="seg-btn" :class="deskSessionQuality() === 'balanced' ? 'is-on' : ''" @click="setDeskQuality('balanced')">Balanced</button>
           <button type="button" class="seg-btn" :class="deskSessionQuality() === 'low' ? 'is-on' : ''" @click="setDeskQuality('low')">Low</button>
         </div>
+        <button type="button" class="glass-btn-sm" @click="toggleViewerFit()" title="Toggle Fit / 1:1 scaling">
+          <span :text="viewerFitMode() === 'fit' ? 'Fit' : '1:1'"></span>
+        </button>
         <button type="button" class="glass-btn-sm" @click="pushDeskClipboard()" title="Send local clipboard">
           <span class="i-f7-doc-on-doc" aria-hidden="true"></span>
           <span>Clipboard</span>
@@ -39,6 +42,9 @@
           <span>Send File</span>
           <input type="file" hidden @change="uploadDeskFile($event)" />
         </label>
+        <button type="button" class="glass-btn-sm" @click="toggleFullscreenViewer()" title="Toggle Fullscreen">
+          <span class="i-f7-arrow-up-left-arrow-down-right" aria-hidden="true"></span>
+        </button>
         <button type="button" class="glass-pill-danger" @click="disconnectDesk()">Disconnect</button>
       </div>
     </header>
@@ -54,7 +60,9 @@
     </div>
 
     <div
+      id="desk-viewer-stage"
       class="desk-canvas-stage"
+      :class="viewerFitMode() === 'actual' ? 'is-actual' : ''"
       tabindex="0"
       @mousemove="onDeskMouseMove($event)"
       @mousedown="onDeskMouseDown($event)"
@@ -96,7 +104,7 @@
           <span :class="deskHosting() ? 'i-f7-stop-fill' : 'i-f7-play-fill'" aria-hidden="true"></span>
           <span :text="deskBusy() ? 'Wait' : deskHosting() ? 'Stop' : 'Share'"></span>
         </button>
-        <span class="hub-run-caption" :text="deskHosting() ? 'Sharing this Mac' : 'Share this Mac'"></span>
+        <span class="hub-run-caption" :text="deskHosting() ? 'Online · Ready' : 'Share this Mac'"></span>
       </div>
     </div>
 
@@ -149,7 +157,7 @@
     </div>
   </section>
 
-  <div class="hub-panels">
+  <div class="hub-panels" :show="!deskSessionActive()">
     <section class="hub-panel">
       <header class="hub-panel-head">
         <h2 class="hub-panel-title">Connect to a Desk</h2>
@@ -161,9 +169,10 @@
           <input
             type="text"
             class="glass-input mono-num"
+            inputmode="numeric"
             placeholder="9-digit Desk ID (e.g. 482 193 740)"
             :value="deskTargetInput()"
-            @input="deskTargetInput.set($event.target.value)"
+            @input="onDeskIdInput($event.target.value)"
           />
           <input
             type="password"
@@ -185,7 +194,7 @@
         </label>
 
         <div class="glass-list" :show="deskAddressBook().length > 0">
-          <div class="glass-list-row" :for="entry in deskAddressBook().slice(0, 4)" :key="entry.id">
+          <div class="glass-list-row" :for="entry in deskAddressBook().slice(0, 3)" :key="entry.id">
             <span class="glass-list-icon" aria-hidden="true"><span class="i-f7-device-laptop"></span></span>
             <div class="glass-list-text">
               <span class="glass-list-name" :text="entry.alias || entry.id"></span>
@@ -196,7 +205,7 @@
         </div>
 
         <p class="hub-panel-empty" :show="deskAddressBook().length === 0">
-          Save Macs or Linux workstations in your Address Book for one-click connections.
+          Save Macs or workstations in your Address Book for one-click connections.
         </p>
       </div>
     </section>
@@ -204,7 +213,10 @@
     <section class="hub-panel">
       <header class="hub-panel-head">
         <h2 class="hub-panel-title">Host &amp; Relay Summary</h2>
-        <button type="button" class="hub-panel-link" @click="selectTab('relay')">Configure</button>
+        <div class="hub-panel-actions">
+          <button type="button" class="hub-panel-link" @click="copyRelayUrl()">Copy Relay</button>
+          <button type="button" class="hub-panel-link" @click="selectTab('relay')">Configure</button>
+        </div>
       </header>
 
       <div class="hub-panel-body">
@@ -234,7 +246,7 @@
           </div>
           <div class="hub-info-line">
             <span class="hub-info-label">Local relay</span>
-            <span class="hub-info-val" :text="localRelay().running ? 'Running on port ' + localRelay().port : 'Stopped'"></span>
+            <span class="hub-info-val" :text="localRelay().running ? 'Running on :' + localRelay().port : 'Auto-starts on Share'"></span>
           </div>
         </div>
       </div>

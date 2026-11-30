@@ -13,7 +13,7 @@
       <h1 class="hub-name">Address Book</h1>
       <p class="hub-headline" :text="deskAddressBook().length + (deskAddressBook().length === 1 ? ' saved desk' : ' saved desks')"></p>
       <p class="hub-lede">
-        Keep your Macs, build servers, and studio workstations organized for instant one-click remote sessions.
+        Organize your Macs, build machines, and studio workstations for one-click remote connections.
       </p>
     </div>
   </section>
@@ -22,10 +22,20 @@
     <section class="hub-panel">
       <header class="hub-panel-head">
         <h2 class="hub-panel-title">Saved Machines</h2>
-        <span class="hub-panel-aside" :text="deskAddressBook().length + ' total'"></span>
+        <span class="hub-panel-aside" :text="filteredAddressBook().length + ' shown'"></span>
       </header>
 
       <div class="hub-panel-body">
+        <div class="glass-search" :show="deskAddressBook().length > 2">
+          <span class="i-f7-search" aria-hidden="true"></span>
+          <input
+            type="search"
+            placeholder="Filter saved machines..."
+            :value="addressQuery()"
+            @input="addressQuery.set($event.target.value)"
+          />
+        </div>
+
         <form class="glass-form-row" @submit.prevent="saveAddressEntry()">
           <input
             type="text"
@@ -37,18 +47,27 @@
           <input
             type="text"
             class="glass-input mono-num"
+            inputmode="numeric"
             placeholder="9-digit Desk ID"
             :value="addrIdInput()"
-            @input="addrIdInput.set($event.target.value)"
+            @input="onAddrIdInput($event.target.value)"
           />
           <button type="submit" class="hub-panel-button">Save</button>
         </form>
 
-        <div class="glass-list" :show="deskAddressBook().length > 0">
-          <div class="glass-list-row" :for="entry in deskAddressBook()" :key="entry.id">
+        <input
+          type="text"
+          class="glass-input"
+          placeholder="Optional note (e.g. Main office, build box)"
+          :value="addrNotesInput()"
+          @input="addrNotesInput.set($event.target.value)"
+        />
+
+        <div class="glass-list glass-list-scroll" :show="filteredAddressBook().length > 0">
+          <div class="glass-list-row" :for="entry in filteredAddressBook()" :key="entry.id">
             <span class="glass-list-icon" aria-hidden="true"><span class="i-f7-device-laptop"></span></span>
             <div class="glass-list-text">
-              <span class="glass-list-name" :text="entry.alias || entry.id"></span>
+              <span class="glass-list-name" :text="entry.alias || formatDeskCode(entry.id)"></span>
               <span class="glass-list-sub mono-num" :text="formatDeskCode(entry.id) + (entry.notes ? ' · ' + entry.notes : '')"></span>
             </div>
             <button type="button" class="hub-panel-link" @click="quickConnectAddress(entry)">Connect</button>
@@ -58,7 +77,7 @@
           </div>
         </div>
 
-        <p class="hub-panel-empty" :show="deskAddressBook().length === 0">
+        <p class="hub-panel-empty" :show="filteredAddressBook().length === 0">
           No saved machines yet. Add a name and 9-digit Desk ID above to pin it here.
         </p>
       </div>
@@ -71,19 +90,19 @@
       </header>
 
       <div class="hub-panel-body">
-        <div class="glass-list" :show="deskRecentSessions().length > 0">
+        <div class="glass-list glass-list-scroll" :show="deskRecentSessions().length > 0">
           <div class="glass-list-row" :for="item in deskRecentSessions()" :key="item.id + item.connectedAt">
             <span class="glass-list-icon" aria-hidden="true"><span class="i-f7-clock-fill"></span></span>
             <div class="glass-list-text">
               <span class="glass-list-name" :text="item.alias || formatDeskCode(item.id)"></span>
-              <span class="glass-list-sub mono-num" :text="formatDeskCode(item.id) + ' · ' + item.os"></span>
+              <span class="glass-list-sub mono-num" :text="formatDeskCode(item.id) + ' · ' + formatDuration(item.durationSeconds)"></span>
             </div>
             <button type="button" class="hub-panel-link" @click="quickConnectAddress({ id: item.id, alias: item.alias })">Reconnect</button>
           </div>
         </div>
 
         <p class="hub-panel-empty" :show="deskRecentSessions().length === 0">
-          Recent connections will appear here after your first session completes.
+          Recent connections will appear here once a remote session completes.
         </p>
       </div>
     </section>
