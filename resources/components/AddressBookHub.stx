@@ -1,0 +1,91 @@
+<div class="hub" data-tone="overview" :show="activeTab() === 'addressbook'">
+  <section class="hub-stage hub-stage-compact">
+    <div class="hub-art">
+      <div class="hub-orb" aria-hidden="true">
+        <span class="hub-orb-glow"></span>
+        <span class="hub-orb-body">
+          <span class="hub-orb-icon i-f7-rectangle-stack-fill"></span>
+        </span>
+      </div>
+    </div>
+
+    <div class="hub-intro">
+      <h1 class="hub-name">Address Book</h1>
+      <p class="hub-headline" :text="deskAddressBook().length + (deskAddressBook().length === 1 ? ' saved desk' : ' saved desks')"></p>
+      <p class="hub-lede">
+        Keep your Macs, build servers, and studio workstations organized for instant one-click remote sessions.
+      </p>
+    </div>
+  </section>
+
+  <div class="hub-panels">
+    <section class="hub-panel">
+      <header class="hub-panel-head">
+        <h2 class="hub-panel-title">Saved Machines</h2>
+        <span class="hub-panel-aside" :text="deskAddressBook().length + ' total'"></span>
+      </header>
+
+      <div class="hub-panel-body">
+        <form class="glass-form-row" @submit.prevent="saveAddressEntry()">
+          <input
+            type="text"
+            class="glass-input"
+            placeholder="Name (e.g. Studio Mac)"
+            :value="addrNameInput()"
+            @input="addrNameInput.set($event.target.value)"
+          />
+          <input
+            type="text"
+            class="glass-input mono-num"
+            placeholder="9-digit Desk ID"
+            :value="addrIdInput()"
+            @input="addrIdInput.set($event.target.value)"
+          />
+          <button type="submit" class="hub-panel-button">Save</button>
+        </form>
+
+        <div class="glass-list" :show="deskAddressBook().length > 0">
+          <div class="glass-list-row" :for="entry in deskAddressBook()" :key="entry.id">
+            <span class="glass-list-icon" aria-hidden="true"><span class="i-f7-device-laptop"></span></span>
+            <div class="glass-list-text">
+              <span class="glass-list-name" :text="entry.alias || entry.id"></span>
+              <span class="glass-list-sub mono-num" :text="formatDeskCode(entry.id) + (entry.notes ? ' · ' + entry.notes : '')"></span>
+            </div>
+            <button type="button" class="hub-panel-link" @click="quickConnectAddress(entry)">Connect</button>
+            <button type="button" class="glass-icon-btn" aria-label="Remove saved desk" @click="removeAddress(entry.id)">
+              <span class="i-f7-trash" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+
+        <p class="hub-panel-empty" :show="deskAddressBook().length === 0">
+          No saved machines yet. Add a name and 9-digit Desk ID above to pin it here.
+        </p>
+      </div>
+    </section>
+
+    <section class="hub-panel">
+      <header class="hub-panel-head">
+        <h2 class="hub-panel-title">Recent Sessions</h2>
+        <span class="hub-panel-aside" :text="deskRecentSessions().length + ' logged'"></span>
+      </header>
+
+      <div class="hub-panel-body">
+        <div class="glass-list" :show="deskRecentSessions().length > 0">
+          <div class="glass-list-row" :for="item in deskRecentSessions()" :key="item.id + item.connectedAt">
+            <span class="glass-list-icon" aria-hidden="true"><span class="i-f7-clock-fill"></span></span>
+            <div class="glass-list-text">
+              <span class="glass-list-name" :text="item.alias || formatDeskCode(item.id)"></span>
+              <span class="glass-list-sub mono-num" :text="formatDeskCode(item.id) + ' · ' + item.os"></span>
+            </div>
+            <button type="button" class="hub-panel-link" @click="quickConnectAddress({ id: item.id, alias: item.alias })">Reconnect</button>
+          </div>
+        </div>
+
+        <p class="hub-panel-empty" :show="deskRecentSessions().length === 0">
+          Recent connections will appear here after your first session completes.
+        </p>
+      </div>
+    </section>
+  </div>
+</div>

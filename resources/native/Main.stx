@@ -1,21 +1,55 @@
 <script client>
-// A native screen: AppKit views, not HTML. `fetch` with a relative URL goes
-// to the app's agent, which answers from app/Desktop/Agent.ts and routes/.
-const status = state('Starting...')
+const deskId = state('Loading...')
+const statusLine = state('Starting Remote Desk agent...')
+const hosting = state(false)
+const busy = state(false)
 
-onMount(async () => {
+async function refresh() {
   try {
-    const response = await fetch('/api/desktop/status')
-    const body = await response.json()
-    status.set(`${body.app} is running its own API on this Mac.`)
+    const res = await fetch('/api/desktop/status')
+    const data = await res.json()
+    deskId.set(data.deskId || '--- --- ---')
+    hosting.set(Boolean(data.hosting))
+    statusLine.set(
+      data.hosting
+        ? `Sharing ${data.alias || 'this Mac'} on your relay`
+        : `${data.alias || 'This Mac'} is in standby`,
+    )
   }
   catch {
-    status.set('The agent did not answer. Is the app running from buddy dev:desktop?')
+    statusLine.set('Waiting for local Remote Desk agent...')
   }
+}
+
+async function toggleShare() {
+  if (busy())
+    return
+  busy.set(true)
+  try {
+    await fetch(hosting() ? '/api/desk/host/stop' : '/api/desk/host/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    })
+    await refresh()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+onMount(() => {
+  refresh()
 })
 </script>
 
-<View class="flex-1 flex-col gap-3 items-center justify-center p-8" testID="main">
-  <Text class="font-semibold text-[22px]" :text="'Remote Desk'" />
-  <Text class="text-[13px]" style="color: secondaryLabel" :text="status()" testID="main-status" />
+<View class="flex-1 flex-col gap-4 items-center justify-center p-8" testID="main">
+  <Text class="text-[12px] font-medium" style="color: secondaryLabel" :text="'REMOTE DESK'" />
+  <Text class="font-semibold text-[32px]" :text="deskId()" testID="desk-id" />
+  <Text class="text-[13px]" style="color: secondaryLabel" :text="statusLine()" testID="main-status" />
+  <Button
+    :title="busy() ? 'Working...' : hosting() ? 'Stop Sharing' : 'Share This Mac'"
+    @click="toggleShare()"
+    testID="desk-toggle"
+  />
 </View>

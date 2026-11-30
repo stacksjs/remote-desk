@@ -1,33 +1,189 @@
+import type { DeskInputEvent, DeskPermissions, DeskQuality } from 'ts-remote-desk'
 import { response, route } from '@stacksjs/router'
+import {
+  getDeskManager,
+  getLocalRelayStatus,
+  startLocalRelay,
+  stopLocalRelay,
+} from '../app/Support/desk-service'
 
-/**
- * This file is the entry point for your application's API routes.
- * The routes defined here are automatically registered. Last but
- * not least, you may also create any other `routes/*.ts` files.
- *
- * Every route in this file is mounted under `/api`. The prefix comes from
- * the `'api'` key in `app/Routes.ts` and lines up with the path the dev
- * proxy forwards (`/api/*`), so `route.get('/hello', ...)` below answers
- * `GET /api/hello`. Paths at the document root belong in a route file
- * whose registry entry sets `prefix: ''`.
- *
- * Framework routes (auth, dashboard, commerce, CMS, etc.) are loaded
- * automatically from storage/framework/defaults/routes/dashboard.ts.
- * You do NOT need to define them here — only add your own custom routes.
- *
- * @see https://docs.stacksjs.com/routing
- */
+async function readBody(request: Request): Promise<Record<string, unknown>> {
+  try {
+    const parsed = await request.json()
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+  }
+  catch {
+    return {}
+  }
+}
 
-// Your custom routes go here. This one answers `GET /api/hello`:
-route.get('/hello', () => response.text('hello world'))
+route.get('/health', () => response.json({ ok: true, app: 'Remote Desk' }))
 
-// `/coming-soon` is served as an STX view from
-// `storage/framework/defaults/resources/views/coming-soon.stx`. The
-// view auto-resolves through stx-serve, so no route registration is
-// needed here. To activate the holding page across the whole app:
-//
-//   ./buddy coming-soon [--secret=my-magic-token]
-//
-// Launch the site with `./buddy launch`. Maintenance mode (503 page,
-// distinct cookie + state file) is the separate `./buddy down` /
-// `./buddy up` pair.
+route.post('/desk/status', () => {
+  const manager = getDeskManager()
+  return response.json({
+    success: true,
+    desk: manager.snapshot(),
+    localRelay: getLocalRelayStatus(),
+  })
+})
+
+route.post('/desk/frame', () => {
+  const manager = getDeskManager()
+  return response.json({
+    success: true,
+    frame: manager.getLatestFrame(),
+    session: manager.snapshot().session,
+  })
+})
+
+route.post('/desk/config', async (request: Request) => {
+  const payload = await readBody(request)
+  const manager = getDeskManager()
+  return response.json({
+    success: true,
+    desk: manager.updateConfig(payload as Parameters<typeof manager.updateConfig>[0]),
+    localRelay: getLocalRelayStatus(),
+  })
+})
+
+route.post('/desk/pin', async (request: Request) => {
+  const payload = await readBody(request)
+  const pin = typeof payload.pin === 'string' ? payload.pin : null
+  return response.json({
+    success: true,
+    desk: getDeskManager().setUnattendedPin(pin),
+  })
+})
+
+route.post('/desk/host/start', async () => {
+  const result = await getDeskManager().startHosting()
+  return response.json({
+    ...result,
+    localRelay: getLocalRelayStatus(),
+  })
+})
+
+route.post('/desk/host/stop', () => {
+  return response.json({
+    success: true,
+    desk: getDeskManager().stopHosting(),
+    localRelay: getLocalRelayStatus(),
+  })
+})
+
+route.post('/desk/incoming/respond', async (request: Request) => {
+  const payload = await readBody(request)
+  return response.json({
+    success: true,
+    desk: getDeskManager().respondToIncoming({
+      requestId: String(payload.requestId || ''),
+      accept: payload.accept === true,
+      viewOnly: payload.viewOnly === true,
+      permissions: payload.permissions as Partial<DeskPermissions> | undefined,
+    }),
+  })
+})
+
+route.post('/desk/connect', async (request: Request) => {
+  const payload = await readBody(request)
+  return response.json(await getDeskManager().connect({
+    targetDeskId: String(payload.targetDeskId || ''),
+    pin: typeof payload.pin === 'string' ? payload.pin : undefined,
+    relayUrl: typeof payload.relayUrl === 'string' ? payload.relayUrl : undefined,
+    viewOnly: payload.viewOnly === true,
+  }))
+})
+
+route.post('/desk/disconnect', () => {
+  return response.json({
+    success: true,
+    desk: getDeskManager().disconnectSession(),
+  })
+})
+
+route.post('/desk/input', async (request: Request) => {
+  const payload = await readBody(request)
+  const ok = payload.event ? getDeskManager().sendInput(payload.event as DeskInputEvent) : false
+  return response.json({ success: ok })
+})
+
+route.post('/desk/quality', async (request: Request) => {
+  const payload = await readBody(request)
+  const quality = payload.quality
+  if (typeof quality !== 'string')
+    return response.json({ success: false, error: 'Missing quality' }, 400)
+  return response.json({
+    success: true,
+    desk: getDeskManager().setSessionQuality(quality as DeskQuality),
+  })
+})
+
+route.post('/desk/clipboard', async (request: Request) => {
+  const payload = await readBody(request)
+  return response.json(getDeskManager().pushClipboard(typeof payload.text === 'string' ? payload.text : undefined))
+})
+
+route.post('/desk/file', async (request: Request) => {
+  const payload = await readBody(request)
+  if (typeof payload.filename !== 'string' || typeof payload.base64 !== 'string')
+    return response.json({ success: false, error: 'Missing filename or base64 data' }, 400)
+  const manager = getDeskManager()
+  return response.json({
+    ...manager.sendFile(payload.filename, payload.base64),
+    desk: manager.snapshot(),
+  })
+})
+
+route.post('/desk/address/upsert', async (request: Request) => {
+  const payload = await readBody(request)
+  const manager = getDeskManager()
+  return response.json(manager.upsertAddress(payload as Parameters<typeof manager.upsertAddress>[0]))
+})
+
+route.post('/desk/address/remove', async (request: Request) => {
+  const payload = await readBody(request)
+  const id = payload.id
+  if (typeof id !== 'string')
+    return response.json({ success: false, error: 'Missing Desk ID' }, 400)
+  return response.json({
+    success: true,
+    addressBook: getDeskManager().removeAddress(id),
+  })
+})
+
+route.post('/desk/permissions/open', async (request: Request) => {
+  const payload = await readBody(request)
+  const kind = payload.kind === 'accessibility' ? 'accessibility' : 'screen-recording'
+  return response.json({ success: getDeskManager().openPermission(kind) })
+})
+
+route.post('/desk/relay/start', async (request: Request) => {
+  const payload = await readBody(request)
+  const rawPort = Number(payload.port ?? 4443)
+  const port = Number.isInteger(rawPort) && rawPort >= 0 && rawPort <= 65535 ? rawPort : 4443
+  try {
+    const localRelay = startLocalRelay(port)
+    return response.json({
+      success: true,
+      localRelay,
+      desk: getDeskManager().snapshot(),
+    })
+  }
+  catch (error) {
+    return response.json({
+      success: false,
+      error: error instanceof Error ? error.message : String(error),
+      localRelay: getLocalRelayStatus(),
+    }, 400)
+  }
+})
+
+route.post('/desk/relay/stop', () => {
+  const localRelay = stopLocalRelay()
+  return response.json({
+    success: true,
+    localRelay,
+    desk: getDeskManager().snapshot(),
+  })
+})

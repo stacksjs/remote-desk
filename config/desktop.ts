@@ -1,22 +1,19 @@
 import type { DesktopConfig } from '@stacksjs/types'
 
 /**
- * The Mac app: the stx screens in resources/native, drawn by Craft's AppKit
- * host (no web view), with this project's API running inside the app.
+ * The Mac app: native Craft screens in resources/native plus the STX desktop
+ * views in resources/views/app.stx, backed by this app's local API agent.
  *
- * `agent: true` starts the routes on 127.0.0.1 when the app opens and points
- * the window at them: `routes/api.ts` (under /api) and the agent's own routes
- * in app/Desktop/Agent.ts. Only the app's own window can call them.
- *
- * `bun run dev:desktop` builds the screens and opens the app;
- * `bun run build:desktop` builds a signed `.app` in storage/framework/desktop/macos.
+ * `bun run dev:desktop` opens the native Mac app;
+ * `bun run dev` runs the STX web & desktop UI locally;
+ * `bun run build:desktop` builds a signed `.app` bundle.
  */
 export default {
   macos: {
-    appName: "Remote Desk",
-    bundleId: "com.example.remote-desk",
+    appName: 'Remote Desk',
+    bundleId: 'org.stacksjs.remote-desk',
     agent: true,
     nativeScreens: ['Main'],
-    window: { width: 1100, height: 720, minWidth: 720, minHeight: 480 },
+    window: { width: 1180, height: 760, minWidth: 720, minHeight: 500 },
   },
 } satisfies DesktopConfig

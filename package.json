@@ -59,11 +59,14 @@
     "build:desktop": "./buddy build:desktop"
   },
   "dependencies": {
-    "@stacksjs/stx": "0.2.969",
-    "stacks": "^0.75.735",
+    "@iconify-json/f7": "^1.2.2",
+    "@stacksjs/actions": "^0.75.735",
     "@stacksjs/env": "^0.75.735",
     "@stacksjs/path": "^0.75.735",
-    "@stacksjs/actions": "^0.75.735"
+    "@stacksjs/stx": "0.2.974",
+    "localtunnels": "^0.3.2",
+    "stacks": "^0.75.735",
+    "ts-remote-desk": "github:stacksjs/ts-remote-desk#v0.1.1"
   },
   "workspaces": [
     "storage/framework",
@@ -80,9 +83,9 @@
   },
   "devDependencies": {
     "@actions/expressions": "0.3.61",
-    "@stacksjs/components": "0.2.969",
+    "@stacksjs/components": "0.2.973",
     "better-dx": "^0.2.39",
-    "bun-plugin-stx": "0.2.969"
+    "bun-plugin-stx": "0.2.974"
   },
   "overrides": {
     "ts-images": "0.2.35",

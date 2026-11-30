@@ -1,41 +1,122 @@
-@extends('default')
-@section('content')
-<script server>
-/**
- * The starter page `buddy new` gives every app, at `/`.
- *
- * The document around it is `layouts/default.stx`, its <head> is
- * `resources/partials/head.stx`, and each row of the list is the `NextStep`
- * component from `resources/components`. Replace this file with your own
- * homepage and keep the three beside it.
- */
-import { config } from '@stacksjs/config'
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Remote Desk · Self-hosted remote desktop for macOS</title>
+  @appearanceBootstrap({
+    storageKey: 'remote-desk-appearance',
+    colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' },
+  })
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f5f7;
+      --surface: #ffffff;
+      --ink: #1d1d1f;
+      --muted: #55555b;
+      --line: rgba(60, 60, 67, 0.14);
+      --accent: #1c5ce0;
+    }
+    :root.dark {
+      color-scheme: dark;
+      --bg: #111113;
+      --surface: #1d1d1f;
+      --ink: #f5f5f7;
+      --muted: #b0b0b8;
+      --line: rgba(255, 255, 255, 0.12);
+      --accent: #6cb2ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, 'SF Pro Text', BlinkMacSystemFont, system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 32px 24px 72px; }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding-bottom: 24px; border-bottom: 1px solid var(--line);
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; text-decoration: none; color: inherit; }
+    .brand-tile {
+      width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+      background: linear-gradient(155deg, #6cb2ff, #1c5ce0); color: #fff;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 4px 12px rgba(28,92,224,0.3);
+    }
+    .cta-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px;
+      border-radius: 999px; font-size: 13.5px; font-weight: 600; text-decoration: none;
+      border: 1px solid var(--line); color: var(--ink); background: var(--surface);
+      transition: transform 0.14s ease, opacity 0.14s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary { background: #1c5ce0; color: #fff; border-color: transparent; }
+    .hero {
+      margin-top: 32px; padding: 48px 40px; border-radius: 24px; color: #fff;
+      background: radial-gradient(circle at 20% 20%, #2a62d6 0%, #12327f 55%, #071842 100%);
+      box-shadow: 0 24px 60px rgba(7, 24, 66, 0.25);
+    }
+    .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; }
+    .hero h1 { margin-top: 10px; font-size: clamp(32px, 5vw, 48px); line-height: 1.08; letter-spacing: -0.025em; max-width: 18ch; }
+    .hero p { margin-top: 14px; font-size: 16px; max-width: 54ch; color: rgba(255,255,255,0.86); }
+    .hero .cta-row { margin-top: 24px; }
+    .btn-light { background: #fff; color: #0b245e; border-color: transparent; }
+    .btn-glass { background: rgba(255,255,255,0.14); color: #fff; border-color: rgba(255,255,255,0.22); }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
+    .card {
+      padding: 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line);
+    }
+    .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+    .card p { font-size: 13.5px; color: var(--muted); }
+    @media (max-width: 760px) {
+      .hero { padding: 32px 24px; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="nav">
+      <a class="brand" href="/">
+        <span class="brand-tile" aria-hidden="true"><span class="i-f7-desktopcomputer"></span></span>
+        <span>Remote Desk</span>
+      </a>
+      <div class="cta-row">
+        <a class="btn" href="/app?tab=relay">Relay &amp; Access</a>
+        <a class="btn btn-primary" href="/app">Open Remote Desk</a>
+      </div>
+    </header>
 
-const appName = config.app.name || 'My App'
+    <section class="hero">
+      <div class="eyebrow">Built with Stacks, STX, Craft &amp; ts-remote-desk</div>
+      <h1>Control any Mac by its 9-digit Desk ID.</h1>
+      <p>
+        Remote Desk streams your display, forwards mouse and keyboard input, syncs your clipboard, and transfers files over your own zero-storage WebSocket relay. No third-party cloud accounts required.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-light" href="/app">Launch App UI</a>
+        <a class="btn btn-glass" href="/app?tab=addressbook">Open Address Book</a>
+      </div>
+    </section>
 
-const nextSteps = [
-  { icon: 'i-hugeicons-file-edit', title: 'Edit this page', path: 'resources/views/index.stx' },
-  { icon: 'i-hugeicons-layout-01', title: 'Shape the document', path: 'resources/views/layouts/default.stx' },
-  { icon: 'i-hugeicons-database-01', title: 'Define a model', path: 'app/Models' },
-  { icon: 'i-hugeicons-route-01', title: 'Add an API route', path: 'routes/api.ts' },
-  { icon: 'i-hugeicons-settings-02', title: 'Configure the app', path: 'config/app.ts' },
-]
-</script>
-<div class="flex flex-col justify-center mx-auto px-6 py-16 max-w-2xl min-h-screen">
-  <p class="font-medium text-neutral-500 text-sm dark:text-neutral-400">Your app is running</p>
-  <h1 class="mt-2 font-semibold text-4xl tracking-tight">{{ appName }}</h1>
-  <p class="mt-4 text-neutral-600 dark:text-neutral-300">
-    Start with <code class="px-1.5 py-0.5 text-sm bg-neutral-200 dark:bg-neutral-800 rounded">./buddy dev</code>, then make it yours.
-  </p>
-
-  <ul class="mt-10 border-neutral-200 border-t dark:border-neutral-800">
-    @foreach(nextSteps as step)
-      <NextStep :icon="step.icon" :title="step.title" :path="step.path" />
-    @endforeach
-  </ul>
-
-  <p class="mt-10 text-neutral-500 text-sm dark:text-neutral-400">
-    <a class="underline underline-offset-4 hover:text-neutral-900 dark:hover:text-neutral-100" href="https://stacksjs.com/docs">Read the Stacks docs</a>
-  </p>
-</div>
-@endsection
+    <section class="grid">
+      <article class="card">
+        <h2>9-digit Desk ID &amp; Approval</h2>
+        <p>Share this Mac in one click. Every incoming session prompts for explicit full-control or view-only approval unless a salted scrypt PIN is configured.</p>
+      </article>
+      <article class="card">
+        <h2>Built-in Zero-Storage Relay</h2>
+        <p>Start a local WebSocket relay straight from the app or point to any self-hosted localtunnels server. Frames and credentials are never persisted.</p>
+      </article>
+      <article class="card">
+        <h2>Native macOS Feel</h2>
+        <p>Built with STX and Craft with macOS vibrancy, keyboard shortcuts, saved Address Book machines, and instant stream quality switching.</p>
+      </article>
+    </section>
+  </div>
+</body>
+</html>

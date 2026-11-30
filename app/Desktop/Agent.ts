@@ -1,10 +1,18 @@
 import { response, route } from '@stacksjs/router'
+import { getDeskManager, getLocalRelayStatus } from '../Support/desk-service'
 
 /**
- * Routes only the desktop app serves. They run inside the app, on 127.0.0.1,
- * next to everything in routes/ - which is mounted as `app/Routes.ts` says
- * (`routes/api.ts` under /api). These are not prefixed: write the full path.
- *
- * Whatever this file imports is compiled into the built app.
+ * Desktop-only routes served on 127.0.0.1 inside the Mac app bundle.
  */
-route.get('/api/desktop/status', () => response.json({ app: "Remote Desk", ok: true }))
+route.get('/api/desktop/status', () => {
+  const snap = getDeskManager().snapshot()
+  return response.json({
+    app: 'Remote Desk',
+    ok: true,
+    deskId: snap.formattedDeskId,
+    alias: snap.alias,
+    hosting: snap.hosting,
+    sessionState: snap.session.state,
+    localRelay: getLocalRelayStatus(),
+  })
+})
