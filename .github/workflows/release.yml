@@ -74,6 +74,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Detect macOS signing capabilities
+        id: flags
+        env:
+          CERT: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          NOTARY_PW: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          if [ -n "$CERT" ]; then echo "has_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_signing=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$NOTARY_PW" ]; then echo "has_notary=true" >> "$GITHUB_OUTPUT"; else echo "has_notary=false" >> "$GITHUB_OUTPUT"; fi
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -84,7 +95,7 @@ jobs:
         uses: pantry-pm/pantry/packages/action@cc31afad22f2950b37d5918171f72ae6299dbe8c
         with:
           install: 'false'
-          apple-signing: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 != '' && 'true' || 'false' }}
+          apple-signing: ${{ steps.flags.outputs.has_signing }}
           apple-signing-application-certificate: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
           apple-signing-certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
 
@@ -100,7 +111,7 @@ jobs:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
 
       - name: Store Apple notary credentials
-        if: secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != ''
+        if: steps.flags.outputs.has_notary == 'true'
         run: |
           xcrun notarytool store-credentials remotedesk-notary \
             --apple-id "$APPLE_ID" \
@@ -115,7 +126,7 @@ jobs:
         run: ./buddy build:desktop
         env:
           DESKTOP_SIGNING_IDENTITY: ${{ steps.pantry.outputs.apple-signing-identity || vars.DESKTOP_SIGNING_IDENTITY_NAME }}
-          DESKTOP_NOTARY_PROFILE: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && 'remotedesk-notary' || '' }}
+          DESKTOP_NOTARY_PROFILE: ${{ steps.flags.outputs.has_notary == 'true' && 'remotedesk-notary' || '' }}
 
       - name: Collect macOS artifacts
         run: |
@@ -141,6 +152,20 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Detect iOS signing capabilities
+        id: flags
+        env:
+          CERT: ${{ secrets.APPLE_IOS_CERTIFICATE_BASE64 }}
+          PROFILE: ${{ secrets.APPLE_IOS_PROVISIONING_PROFILE_BASE64 }}
+          BUGHQ_TOKEN: ${{ secrets.BUGHQ_IOS_UPLOAD_TOKEN }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: |
+          if [ -n "$CERT" ] && [ -n "$PROFILE" ]; then echo "has_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_signing=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$BUGHQ_TOKEN" ]; then echo "has_bughq=true" >> "$GITHUB_OUTPUT"; else echo "has_bughq=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -151,7 +176,7 @@ jobs:
         uses: pantry-pm/pantry/packages/action@cc31afad22f2950b37d5918171f72ae6299dbe8c
         with:
           install: 'false'
-          apple-signing: ${{ secrets.APPLE_IOS_CERTIFICATE_BASE64 != '' && 'true' || 'false' }}
+          apple-signing: ${{ steps.flags.outputs.has_signing }}
           apple-signing-application-certificate: ${{ secrets.APPLE_IOS_CERTIFICATE_BASE64 }}
           apple-signing-certificate-password: ${{ secrets.APPLE_IOS_CERTIFICATE_PASSWORD || secrets.APPLE_CERTIFICATE_PASSWORD }}
           apple-signing-provisioning-profile: ${{ secrets.APPLE_IOS_PROVISIONING_PROFILE_BASE64 }}
@@ -179,7 +204,7 @@ jobs:
 
       - name: Archive and export signed IPA
         id: archive
-        if: secrets.APPLE_IOS_CERTIFICATE_BASE64 != '' && secrets.APPLE_IOS_PROVISIONING_PROFILE_BASE64 != ''
+        if: steps.flags.outputs.has_signing == 'true'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '3JJRNQW6B7' }}
           SIGN_ID: ${{ steps.pantry.outputs.apple-signing-identity }}
@@ -235,7 +260,7 @@ jobs:
           echo "archive_path=$archive_path" >> "$GITHUB_OUTPUT"
 
       - name: Upload iOS dSYMs to BugHQ
-        if: steps.archive.outputs.archive_path != '' && secrets.BUGHQ_IOS_UPLOAD_TOKEN != ''
+        if: steps.archive.outputs.archive_path != '' && steps.flags.outputs.has_bughq == 'true'
         env:
           CI_XCODEBUILD_ACTION: archive
           CI_ARCHIVE_PATH: ${{ steps.archive.outputs.archive_path }}
@@ -245,7 +270,7 @@ jobs:
         run: sh ci_scripts/ci_post_xcodebuild.sh
 
       - name: Deliver iOS IPA to App Store Connect via Pantry
-        if: steps.archive.outputs.ipa != '' && secrets.APP_STORE_CONNECT_API_KEY_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' && secrets.APP_STORE_CONNECT_PRIVATE_KEY != ''
+        if: steps.archive.outputs.ipa != '' && steps.flags.outputs.has_asc == 'true'
         uses: pantry-pm/pantry/packages/action@cc31afad22f2950b37d5918171f72ae6299dbe8c
         with:
           install: 'false'
@@ -276,6 +301,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Detect Android signing capabilities
+        id: flags
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          PLAY_SA: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then echo "has_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_signing=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$PLAY_SA" ]; then echo "has_play=true" >> "$GITHUB_OUTPUT"; else echo "has_play=false" >> "$GITHUB_OUTPUT"; fi
+
       - name: Setup JDK 21
         uses: actions/setup-java@v4
         with:
@@ -295,7 +329,7 @@ jobs:
 
       - name: Build signed Android APK and AAB
         id: build
-        if: secrets.ANDROID_RELEASE_KEYSTORE_BASE64 != ''
+        if: steps.flags.outputs.has_signing == 'true'
         env:
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
           ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
@@ -308,7 +342,7 @@ jobs:
           echo "aab=$aab" >> "$GITHUB_OUTPUT"
 
       - name: Verify unsigned Android project when keystore secret is unset
-        if: secrets.ANDROID_RELEASE_KEYSTORE_BASE64 == ''
+        if: steps.flags.outputs.has_signing != 'true'
         run: |
           echo "::notice::ANDROID_RELEASE_KEYSTORE_BASE64 is not set; compiling Android project without release signing."
           ./buddy build:android
@@ -317,7 +351,7 @@ jobs:
           ANDROID_VERSION_CODE: ${{ needs.meta.outputs.build_number }}
 
       - name: Deliver Android AAB to Google Play via Pantry
-        if: steps.build.outputs.aab != '' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != ''
+        if: steps.build.outputs.aab != '' && steps.flags.outputs.has_play == 'true'
         uses: pantry-pm/pantry/packages/action@cc31afad22f2950b37d5918171f72ae6299dbe8c
         with:
           install: 'false'
