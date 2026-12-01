@@ -128,9 +128,34 @@ jobs:
           DESKTOP_SIGNING_IDENTITY: ${{ steps.pantry.outputs.apple-signing-identity || vars.DESKTOP_SIGNING_IDENTITY_NAME }}
           DESKTOP_NOTARY_PROFILE: ${{ steps.flags.outputs.has_notary == 'true' && 'remotedesk-notary' || '' }}
 
-      - name: Collect macOS artifacts
+      - name: Package, sign, and notarize macOS DMG and ZIP
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          SIGN_ID: ${{ steps.pantry.outputs.apple-signing-identity || vars.DESKTOP_SIGNING_IDENTITY_NAME }}
+          HAS_NOTARY: ${{ steps.flags.outputs.has_notary }}
         run: |
+          set -euo pipefail
           mkdir -p release-macos
+          app_path=$(find storage/framework/desktop/webview -maxdepth 3 -name '*.app' -type d | head -n 1)
+          if [ -n "$app_path" ]; then
+            zip_out="release-macos/Remote-Desk-${VERSION}-darwin-arm64.zip"
+            dmg_out="release-macos/Remote-Desk-${VERSION}-darwin-arm64.dmg"
+            ditto -c -k --keepParent "$app_path" "$zip_out"
+            staging="$RUNNER_TEMP/dmg-stage"
+            rm -rf "$staging"
+            mkdir -p "$staging"
+            cp -R "$app_path" "$staging/"
+            ln -s /Applications "$staging/Applications"
+            hdiutil create -volname "Remote Desk" -srcfolder "$staging" -ov -format UDZO "$dmg_out"
+            sign_id="${SIGN_ID:-${APPLE_SIGNING_IDENTITY:-}}"
+            if [ -n "$sign_id" ]; then
+              codesign --force --timestamp --sign "$sign_id" "$dmg_out"
+            fi
+            if [ "$HAS_NOTARY" = "true" ] && [ -n "$sign_id" ]; then
+              xcrun notarytool submit "$dmg_out" --keychain-profile remotedesk-notary --wait
+              xcrun stapler staple "$dmg_out"
+            fi
+          fi
           find storage/framework/desktop-dmg storage/framework/desktop-dist -maxdepth 2 \( -name '*.dmg' -o -name 'update.json' -o -name '*.zip' \) -exec cp {} release-macos/ \; 2>/dev/null || true
           ls -la release-macos
 
