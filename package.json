@@ -1,9 +1,9 @@
 {
   "name": "remote-desk",
   "type": "module",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "Remote Desk",
+  "description": "Self-hosted remote desktop for macOS, iOS, and Android.",
   "engines": {
     "bun": "1.4.4"
   },
@@ -59,7 +59,12 @@
     "build:desktop": "./buddy build:desktop",
     "build:ios": "./buddy build:ios",
     "build:android": "./buddy build:android",
-    "build:mobile": "./buddy build:mobile"
+    "build:mobile": "./buddy build:mobile",
+    "setup:android:signing": "bun scripts/setup-android-signing.ts",
+    "build:android:release": "bun scripts/build-android-release.ts",
+    "publish:ios:release": "bun scripts/publish-ios-release.ts",
+    "release:mobile": "bun scripts/release-mobile.ts",
+    "check:observability": "bun scripts/check-observability.ts"
   },
   "dependencies": {
     "@iconify-json/f7": "^1.2.2",

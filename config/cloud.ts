@@ -1,36 +1,21 @@
-import type { CloudConfig } from '@stacksjs/types'
 import type { CloudConfig as TsCloudConfig } from '@stacksjs/ts-cloud'
-import { env } from '@stacksjs/env'
+import type { CloudConfig } from '@stacksjs/types'
 
-const APP_SLUG = 'remote-desk'
-const APP_DOMAIN = env.APP_DOMAIN || undefined
+const SHARED_DATABASE = '/var/www/remote-desk-shared/database/stacks.sqlite'
+const EXCLUDE = ['build', '.claude', '.env.prod', '.env.keys', 'storage/framework/mobile', 'storage/logs', 'storage/app']
 
-/**
- * Safe application cloud defaults.
- *
- * Set APP_DOMAIN and provider credentials before the first deploy. Use
- * `cloud.attachTo` only when this app is intentionally joining a server owned
- * by another ts-cloud project.
- */
 export const tsCloud: TsCloudConfig = {
   project: {
-    name: APP_SLUG,
-    slug: APP_SLUG,
+    name: 'Remote Desk',
+    slug: 'remote-desk',
     region: 'us-east-1',
   },
 
   stateDir: 'storage/cloud',
 
-  // Deploy to Hetzner Cloud, or set `provider: 'ssh'` to deploy to a Linux box
-  // you already own over SSH (a Raspberry Pi, a NUC, an old laptop):
-  //
-  //   cloud: { provider: 'ssh' },
-  //   ssh: { profile: 'raspberry-pi', hosts: [{ host: 'pi-stacks.local', user: 'pi' }] },
-  //
-  // See `buddy server:flash`, `server:first-boot`, `server:doctor` and
-  // `server:setup` for getting a fresh board to that point.
   cloud: {
     provider: 'hetzner',
+    attachTo: 'stacks',
   },
 
   mode: 'server',
@@ -39,7 +24,7 @@ export const tsCloud: TsCloudConfig = {
     production: {
       type: 'production',
       deployBranch: 'main',
-      region: 'us-east-1',
+      domain: 'desk.localtunnel.dev',
       variables: {
         APP_ENV: 'production',
         NODE_ENV: 'production',
@@ -48,52 +33,58 @@ export const tsCloud: TsCloudConfig = {
     },
   },
 
-  infrastructure: {
-    compute: {
-      instances: 1,
-      size: 'small',
-      disk: {
-        size: 20,
-        type: 'ssd',
-        encrypted: true,
-      },
-      webServer: 'rpx',
-      proxy: {
-        engine: 'rpx',
-        onDemandTls: true,
-      },
-    },
-  },
-
   sites: {
     main: {
       root: '.',
+      exclude: EXCLUDE,
       path: '/',
-      domain: APP_DOMAIN,
-      start: 'bun node_modules/@stacksjs/buddy/dist/serve-entry.js',
-      port: 3000,
+      domain: 'desk.localtunnel.dev',
+      start: 'bun node_modules/@stacksjs/buddy/dist/cli.js serve --port 3530',
+      port: 3530,
+      healthCheck: { path: '/' },
       preStart: [
         'bun install --frozen-lockfile',
-        'bun node_modules/@stacksjs/buddy/dist/cli.js migrate',
+        'mkdir -p /var/www/remote-desk-shared/database',
       ],
       env: {
+        PORT: '3530',
         APP_ENV: 'production',
         NODE_ENV: 'production',
-        PORT_API: '3008',
-        API_URL: 'http://127.0.0.1:3008',
+        APP_URL: 'https://desk.localtunnel.dev',
+        API_URL: 'http://127.0.0.1:3531',
+        PORT_API: '3531',
+        DB_CONNECTION: 'sqlite',
+        DB_DATABASE_PATH: SHARED_DATABASE,
       },
     },
 
     api: {
       root: '.',
-      start: 'bun node_modules/@stacksjs/actions/dist/serve/api.js',
-      port: 3008,
-      preStart: ['bun install --frozen-lockfile'],
+      exclude: EXCLUDE,
+      start: 'bun storage/framework/runtime/production/api.js',
+      port: 3531,
+      healthCheck: { path: '/api/health' },
+      preStart: [
+        'bun install --frozen-lockfile',
+        'mkdir -p storage/framework/runtime/production /var/www/remote-desk-shared/database',
+        'bun build --production --target=bun --packages=external node_modules/@stacksjs/actions/dist/serve/api.js --outfile storage/framework/runtime/production/api.js',
+      ],
       env: {
+        PORT: '3531',
         HOST: '127.0.0.1',
         APP_ENV: 'production',
         NODE_ENV: 'production',
+        APP_URL: 'https://desk.localtunnel.dev',
+        DB_CONNECTION: 'sqlite',
+        DB_DATABASE_PATH: SHARED_DATABASE,
       },
+    },
+  },
+
+  infrastructure: {
+    dns: {
+      provider: 'porkbun',
+      domain: 'localtunnel.dev',
     },
   },
 }

@@ -1,146 +1,520 @@
+<script server>
+import { generateAnalyticsScript } from '@stacksjs/analytics'
+import analytics from '../../config/analytics'
+import pkg from '../../package.json'
+
+const version = pkg.version || '0.1.0'
+const year = new Date().getFullYear()
+const analyticsHead = generateAnalyticsScript(analytics)
+const releasesUrl = 'https://github.com/stacksjs/remote-desk/releases/latest'
+const repoUrl = 'https://github.com/stacksjs/remote-desk'
+</script>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Remote Desk · Self-hosted remote desktop for macOS, iOS &amp; Android</title>
+  <title>Remote Desk - Self-hosted remote desktop for macOS, iOS, and Android</title>
+  <meta name="description" content="Control any Mac by its 9-digit Desk ID with live screen streaming, cursor and keyboard input, clipboard sync, file transfer, and native iOS and Android companion apps.">
+  <meta property="og:title" content="Remote Desk - Control any Mac by its 9-digit Desk ID">
+  <meta property="og:description" content="Zero-storage self-hosted remote desktop for macOS, iOS, and Android with explicit session approval, scrypt PINs, and precision mobile trackpad control.">
+  <meta property="og:url" content="https://desk.localtunnel.dev">
+  <meta property="og:type" content="website">
   @appearanceBootstrap({
     storageKey: 'remote-desk-appearance',
     colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' },
   })
+  {!! analyticsHead !!}
   <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
     :root {
       color-scheme: light;
-      --bg: #f4f7f7;
+      --bg: #f4f6fa;
       --surface: #ffffff;
-      --ink: #121c1d;
-      --muted: #516062;
-      --line: rgba(18, 28, 29, 0.12);
-      --accent: #0f766e;
+      --surface-soft: #eaeff7;
+      --ink: #121826;
+      --muted: #4f5c73;
+      --line: rgba(18, 24, 38, 0.11);
+      --line-strong: rgba(18, 24, 38, 0.18);
+      --accent: #1d5bd6;
+      --accent-hover: #1749b3;
+      --shadow-card: 0 12px 32px rgba(10, 24, 58, 0.06);
+      --shadow-stage: 0 28px 64px rgba(7, 24, 66, 0.28);
+      --sans: -apple-system, 'SF Pro Display', 'SF Pro Text', BlinkMacSystemFont, system-ui, sans-serif;
+      --mono: 'SF Mono', Menlo, ui-monospace, monospace;
     }
     :root.dark {
       color-scheme: dark;
-      --bg: #0b1112;
-      --surface: #131c1e;
-      --ink: #f2f7f7;
-      --muted: #9eb0b3;
-      --line: rgba(255, 255, 255, 0.12);
-      --accent: #2dd4bf;
+      --bg: #0a0e16;
+      --surface: #131a26;
+      --surface-soft: #1a2333;
+      --ink: #f3f6fb;
+      --muted: #9aa7bd;
+      --line: rgba(255, 255, 255, 0.1);
+      --line-strong: rgba(255, 255, 255, 0.18);
+      --accent: #6cb2ff;
+      --accent-hover: #8ac2ff;
+      --shadow-card: 0 16px 38px rgba(0, 0, 0, 0.34);
+      --shadow-stage: 0 32px 72px rgba(0, 0, 0, 0.54);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, 'SF Pro Text', BlinkMacSystemFont, system-ui, sans-serif;
+      font-family: var(--sans);
       background: var(--bg);
       color: var(--ink);
-      line-height: 1.5;
+      font-size: 15px;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1000px; margin: 0 auto; padding: 28px 24px 72px; }
+    a { color: inherit; text-decoration: none; }
+    code, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+    /* Nav */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: saturate(180%) blur(18px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--line);
+    }
     .nav {
       display: flex; align-items: center; justify-content: space-between; gap: 16px;
-      padding-bottom: 22px; border-bottom: 1px solid var(--line);
+      height: 64px;
     }
-    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; text-decoration: none; color: inherit; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15.5px; letter-spacing: -0.015em; }
     .brand-tile {
       width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
-      background: linear-gradient(155deg, #2dd4bf, #0f766e); color: #fff;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 4px 12px rgba(15,118,110,0.32);
+      background: linear-gradient(155deg, #6cb2ff, #1c5ce0); color: #fff;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 4px 12px rgba(28,92,224,0.32);
     }
-    .cta-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .nav-links { display: flex; align-items: center; gap: 22px; font-size: 13.5px; color: var(--muted); }
+    .nav-links a:hover { color: var(--ink); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
+
     .btn {
-      display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 18px;
-      border-radius: 999px; font-size: 13.5px; font-weight: 600; text-decoration: none;
-      border: 1px solid var(--line); color: var(--ink); background: var(--surface);
-      transition: transform 0.14s ease, opacity 0.14s ease;
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      height: 38px; padding: 0 18px; border-radius: 999px;
+      font-size: 13.5px; font-weight: 600; cursor: pointer;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
     }
-    .btn:hover { transform: translateY(-1px); }
-    .btn-primary { background: #0f766e; color: #fff; border-color: transparent; }
+    .btn:hover { transform: translateY(-1px); border-color: var(--line-strong); }
+    .btn-primary { background: var(--accent); color: #ffffff; border-color: transparent; }
+    :root.dark .btn-primary { color: #071842; }
+    .btn-primary:hover { background: var(--accent-hover); border-color: transparent; }
+    .btn-icon { width: 38px; padding: 0; }
+    .btn-light { background: #ffffff; color: #0d2b73; border-color: transparent; }
+    .btn-light:hover { background: #eef4ff; border-color: transparent; }
+    .btn-glass { background: rgba(255,255,255,0.14); color: #ffffff; border-color: rgba(255,255,255,0.24); }
+    .btn-glass:hover { background: rgba(255,255,255,0.22); border-color: rgba(255,255,255,0.35); }
+
+    /* Hero */
+    .hero-wrap { padding: 30px 0 24px; }
     .hero {
-      margin-top: 28px; padding: 48px 42px; border-radius: 24px; color: #fff;
-      background: radial-gradient(circle at 20% 20%, #14b8a6 0%, #0f5f5a 52%, #06282a 100%);
-      box-shadow: 0 24px 60px rgba(6, 40, 42, 0.28);
+      padding: 52px 48px; border-radius: 28px; color: #ffffff;
+      background:
+        radial-gradient(circle at 82% 18%, rgba(108, 178, 255, 0.34), transparent 44%),
+        radial-gradient(circle at 18% 20%, #2a62d6 0%, #12327f 52%, #071842 100%);
+      box-shadow: var(--shadow-stage);
+      display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.85fr); gap: 36px; align-items: center;
     }
-    .platforms { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
     .pill {
-      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
-      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.2);
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.22);
     }
-    .hero h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.08; letter-spacing: -0.025em; max-width: 18ch; }
-    .hero p { margin-top: 14px; font-size: 16px; max-width: 56ch; color: rgba(255,255,255,0.88); }
-    .hero .cta-row { margin-top: 24px; }
-    .btn-light { background: #fff; color: #0b4a4b; border-color: transparent; }
-    .btn-glass { background: rgba(255,255,255,0.14); color: #fff; border-color: rgba(255,255,255,0.22); }
-    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }
-    .card { padding: 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
-    .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
-    .card p { font-size: 13.5px; color: var(--muted); }
+    .hero h1 { font-size: clamp(34px, 4.8vw, 52px); line-height: 1.06; letter-spacing: -0.03em; }
+    .hero .lead { margin-top: 16px; font-size: 16.5px; line-height: 1.55; color: rgba(255,255,255,0.88); max-width: 52ch; }
+    .cta-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
+
+    /* Desk ID Preview Panel */
+    .hero-panel {
+      border-radius: 20px; padding: 24px;
+      background: rgba(7, 20, 52, 0.58);
+      border: 1px solid rgba(255,255,255,0.18);
+      backdrop-filter: blur(18px);
+    }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #6cb2ff; box-shadow: 0 0 12px #6cb2ff; display: inline-block; margin-right: 8px; }
+    .panel-title { font-size: 13px; font-weight: 600; }
+    .desk-code {
+      padding: 16px; border-radius: 14px; text-align: center; margin-bottom: 14px;
+      background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.16);
+    }
+    .desk-code-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: rgba(255,255,255,0.7); }
+    .desk-code-num { margin-top: 4px; font-size: 28px; font-weight: 700; letter-spacing: 0.08em; }
+    .metric-list { display: grid; gap: 10px; }
+    .metric-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-radius: 12px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1);
+      font-size: 13px;
+    }
+    .metric-label { color: rgba(255,255,255,0.72); }
+    .metric-value { font-weight: 600; color: #ffffff; }
+
+    /* Sections */
+    .section { padding: 48px 0 0; }
+    .section-head { max-width: 620px; margin-bottom: 24px; }
+    .section-head h2 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -0.025em; line-height: 1.15; }
+    .section-head p { margin-top: 8px; color: var(--muted); font-size: 15px; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .card {
+      padding: 24px; border-radius: 20px; background: var(--surface);
+      border: 1px solid var(--line); box-shadow: var(--shadow-card);
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-icon {
+      width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+      background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent);
+      font-size: 18px;
+    }
+    .card h3 { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+    .card p { font-size: 14px; color: var(--muted); }
+    .card-meta { margin-top: auto; padding-top: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+    /* CLI Bar */
     .cli-bar {
-      margin-top: 20px; padding: 16px 20px; border-radius: 16px; background: var(--surface);
-      border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+      margin-top: 24px; padding: 20px 24px; border-radius: 20px;
+      background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-card);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
     }
-    .cli-bar code {
-      font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; color: var(--accent);
+    .cli-cmd {
+      display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 12px;
+      background: var(--surface-soft); border: 1px solid var(--line);
     }
-    @media (max-width: 760px) {
-      .hero { padding: 32px 24px; }
-      .grid { grid-template-columns: 1fr; }
+    .cli-cmd code { font-size: 13px; color: var(--accent); }
+
+    /* Newsletter / CommsHQ */
+    .updates-card {
+      padding: 36px 40px; border-radius: 24px;
+      background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-card);
+      display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 28px; align-items: center;
+    }
+    .updates-form { display: flex; gap: 10px; flex-wrap: wrap; }
+    .updates-input {
+      flex: 1 1 220px; height: 42px; padding: 0 16px; border-radius: 999px;
+      border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink);
+      font: inherit; font-size: 14px;
+    }
+    .form-note { margin-top: 10px; font-size: 13px; color: var(--muted); }
+    .form-note.ok { color: var(--accent); font-weight: 600; }
+    .form-note.err { color: #d70015; }
+
+    /* Footer */
+    .footer {
+      margin-top: 64px; padding: 32px 0 48px; border-top: 1px solid var(--line);
+      color: var(--muted); font-size: 13.5px;
+    }
+    .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .footer-links { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .footer-links a:hover { color: var(--ink); }
+
+    @media (max-width: 880px) {
+      .hero { grid-template-columns: 1fr; padding: 36px 26px; }
+      .grid-3 { grid-template-columns: 1fr; }
+      .updates-card { grid-template-columns: 1fr; padding: 28px 24px; }
+      .nav-links { display: none; }
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header class="nav">
+  <header class="topbar">
+    <div class="container nav">
       <a class="brand" href="/">
         <span class="brand-tile" aria-hidden="true"><span class="i-f7-desktopcomputer"></span></span>
         <span>Remote Desk</span>
       </a>
-      <div class="cta-row">
-        <a class="btn" href="/app?tab=addressbook">Address Book</a>
-        <a class="btn" href="/app?tab=relay">Relay &amp; Access</a>
-        <a class="btn btn-primary" href="/app">Open Remote Desk</a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#downloads">Downloads</a>
+        <a href="#self-host">Self-Host Relay</a>
+        <a href="https://vpn.localtunnel.dev">VPN</a>
+        <a href="https://localtunnel.dev">Local Tunnels</a>
+      </nav>
+      <div class="nav-actions">
+        <button type="button" class="btn btn-icon" @click="toggleTheme()" aria-label="Toggle color theme" :title="isDark() ? 'Switch to light mode' : 'Switch to dark mode'">
+          <span :class="isDark() ? 'i-f7-sun-max-fill' : 'i-f7-moon-fill'" aria-hidden="true"></span>
+        </button>
+        <a class="btn" href="/app">Web UI</a>
+        <a class="btn btn-primary" href="{{ releasesUrl }}" rel="noreferrer">Download</a>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <section class="hero">
-      <div class="platforms">
-        <span class="pill">macOS Native</span>
-        <span class="pill">iOS &amp; Android</span>
-        <span class="pill">Apple System Settings</span>
-        <span class="pill">Self-Updating</span>
-      </div>
-      <h1>Control any Mac by its 9-digit Desk ID.</h1>
-      <p>
-        Remote Desk streams your display, forwards mouse and keyboard input, syncs your clipboard, and transfers files over your own zero-storage WebSocket relay. Control your Mac from desktop, iPhone, iPad, or Android with zero cloud accounts.
-      </p>
-      <div class="cta-row">
-        <a class="btn btn-light" href="/app">Launch App UI</a>
-        <a class="btn btn-glass" href="/app?tab=addressbook">Open Address Book</a>
-        <a class="btn btn-glass" href="/settings">Open Settings</a>
+  <main class="container">
+    <section class="hero-wrap">
+      <div class="hero">
+        <div>
+          <div class="badges">
+            <span class="pill">v{{ version }}</span>
+            <span class="pill">macOS Native</span>
+            <span class="pill">iOS &amp; Android Trackpad</span>
+            <span class="pill">Zero-Storage Relay</span>
+          </div>
+          <h1>Control any Mac by its 9-digit Desk ID.</h1>
+          <p class="lead">
+            Stream your display, forward mouse and keyboard input, sync your clipboard, and transfer files over your own zero-storage WebSocket relay. Reach your Mac from desktop, iPhone, iPad, or Android with no cloud accounts.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-light" href="{{ releasesUrl }}" rel="noreferrer">
+              <span class="i-f7-cloud-download-fill" aria-hidden="true"></span>
+              <span>Download for macOS</span>
+            </a>
+            <a class="btn btn-glass" href="#downloads">iOS &amp; Android Apps</a>
+            <a class="btn btn-glass" href="/app">Open App UI</a>
+          </div>
+        </div>
+
+        <aside class="hero-panel" aria-label="Remote Desk Preview">
+          <div class="panel-head">
+            <div class="panel-title"><span class="status-dot" aria-hidden="true"></span>Ready for Incoming Session</div>
+            <span class="mono" style="font-size: 11.5px; color: rgba(255,255,255,0.68);">v{{ version }}</span>
+          </div>
+          <div class="desk-code">
+            <div class="desk-code-label">This Mac's Desk ID</div>
+            <div class="desk-code-num mono">482 910 374</div>
+          </div>
+          <div class="metric-list">
+            <div class="metric-row">
+              <span class="metric-label">Access Gate</span>
+              <span class="metric-value">Explicit Approval or Scrypt PIN</span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-label">Mobile Control</span>
+              <span class="metric-value">Trackpad + macOS Shortcut Bar</span>
+            </div>
+            <div class="metric-row">
+              <span class="metric-label">Relay Mode</span>
+              <span class="metric-value">Embedded or Self-Hosted WS</span>
+            </div>
+          </div>
+        </aside>
       </div>
     </section>
 
-    <section class="grid">
-      <article class="card">
-        <h2>9-digit Desk ID &amp; Approval</h2>
-        <p>Share this Mac in one click. Every incoming session prompts for explicit full-control or view-only approval unless a salted scrypt PIN is configured.</p>
-      </article>
-      <article class="card">
-        <h2>Built-In Zero-Storage Relay</h2>
-        <p>Start an embedded WebSocket relay directly in the app or point to any self-hosted localtunnels server. Frames and credentials are never persisted.</p>
-      </article>
-      <article class="card">
-        <h2>Native iOS &amp; Android</h2>
-        <p>Navigate your Mac from your phone with a precision trackpad, macOS shortcut bar, clipboard push, and deep-link invite codes.</p>
-      </article>
+    <section id="features" class="section">
+      <div class="section-head">
+        <h2>Fast remote access without third-party cloud accounts</h2>
+        <p>Built on the same Stacks STX, Craft, and ts-remote-desk foundation across macOS, iOS, and Android.</p>
+      </div>
+
+      <div class="grid-3">
+        <article class="card">
+          <div class="card-icon" aria-hidden="true"><span class="i-f7-checkmark-shield-fill"></span></div>
+          <h3>9-Digit Desk ID &amp; Approval</h3>
+          <p>Share this Mac in one click. Every incoming viewer prompts for explicit full-control or view-only approval unless a salted scrypt PIN is enabled.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true"><span class="i-f7-device-phone-portrait"></span></div>
+          <h3>Precision Mobile Trackpad</h3>
+          <p>Navigate your Mac from iPhone or Android with a responsive touch trackpad, pinch zoom, macOS Cmd/Opt/Ctrl shortcut keys, and live clipboard push.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true"><span class="i-f7-qrcode"></span></div>
+          <h3>QR Invite &amp; Address Book</h3>
+          <p>Scan a Desk QR code from your phone to prefill both the 9-digit Desk ID and custom relay URL, and save trusted Macs in your Address Book.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true"><span class="i-f7-bolt-horizontal-fill"></span></div>
+          <h3>Zero-Storage WebSocket Relay</h3>
+          <p>Run the embedded relay directly inside the app or host your own on any VPS. Video frames, clipboards, and credentials are never stored on disk.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true"><span class="i-f7-gear-alt-fill"></span></div>
+          <h3>Apple System Settings</h3>
+          <p>Configure Screen Recording &amp; Accessibility permissions, default stream quality, machine alias, and appearance in a native macOS Settings window.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon" aria-hidden="true"><span class="i-f7-arrow-down-circle-fill"></span></div>
+          <h3>Signed Self-Updating Builds</h3>
+          <p>Packaged macOS builds verify SHA-256 checksums and code signatures before applying updates, automated end-to-end with Pantry.</p>
+        </article>
+      </div>
     </section>
 
-    <section class="cli-bar">
-      <div>
-        <strong>Host your own relay on any server:</strong>
-        <span style="color: var(--muted); font-size: 13px; margin-left: 6px;">Zero-storage signaling over WebSockets.</span>
+    <section id="downloads" class="section">
+      <div class="section-head">
+        <h2>Download Remote Desk for desktop and mobile</h2>
+        <p>Install the macOS host and viewer, then grab the companion mobile app to control your Mac from anywhere.</p>
       </div>
-      <code>lt desk:relay --port 4443</code>
+
+      <div class="grid-3">
+        <article class="card">
+          <div class="card-icon" aria-hidden="true"><span class="i-f7-device-laptop"></span></div>
+          <h3>macOS Desktop</h3>
+          <p>Native macOS host &amp; viewer with embedded WebSocket relay, Address Book, clipboard sync, file transfers, and signed self-updater.</p>
+          <div class="card-meta">
+            <span class="mono" style="font-size: 12px; color: var(--muted);">DMG · v{{ version }}</span>
+            <a class="btn btn-primary" href="{{ releasesUrl }}" rel="noreferrer">Download .dmg</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-icon" aria-hidden="true"><span class="i-f7-device-phone-portrait"></span></div>
+          <h3>iOS Companion</h3>
+          <p>Native iPhone &amp; iPad client with live display view, touch trackpad, macOS shortcut bar, QR scanner, and saved Address Book.</p>
+          <div class="card-meta">
+            <span class="mono" style="font-size: 12px; color: var(--muted);">TestFlight · iOS 17+</span>
+            <a class="btn" href="{{ releasesUrl }}" rel="noreferrer">Get iOS Build</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-icon" aria-hidden="true"><span class="i-f7-device-phone-portrait"></span></div>
+          <h3>Android Companion</h3>
+          <p>Signed Android APK and Play App Bundle with QR invite scanning, live screen canvas, touch input, and verified App Links.</p>
+          <div class="card-meta">
+            <span class="mono" style="font-size: 12px; color: var(--muted);">APK &amp; AAB · Android 8+</span>
+            <a class="btn" href="{{ releasesUrl }}" rel="noreferrer">Download .apk</a>
+          </div>
+        </article>
+      </div>
     </section>
-  </div>
+
+    <section id="self-host" class="section">
+      <div class="cli-bar">
+        <div>
+          <strong>Host your own zero-storage relay in seconds</strong>
+          <p style="color: var(--muted); font-size: 13.5px; margin-top: 2px;">Run on any server or VPS; point your Macs and mobile apps to your own relay endpoint.</p>
+        </div>
+        <div class="cli-cmd">
+          <code>lt desk:relay --port 4443</code>
+          <button type="button" class="btn" style="height: 30px; padding: 0 12px; font-size: 12px;" @click="copyRelay()">
+            <span :text="copied() ? 'Copied' : 'Copy'"></span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="updates" class="section">
+      <div class="updates-card">
+        <div>
+          <h2 style="font-size: 24px; letter-spacing: -0.02em;">Get macOS, iOS, and Android release notes</h2>
+          <p style="color: var(--muted); margin-top: 8px;">Get notified when new signed desktop builds, TestFlight betas, or protocol upgrades land. Zero spam.</p>
+        </div>
+        <div>
+          <form class="updates-form" @submit.prevent="subscribe()">
+            <input
+              type="email"
+              required
+              autocomplete="email"
+              class="updates-input"
+              placeholder="you@domain.com"
+              :value="email()"
+              @input="email.set($event.target.value)"
+            />
+            <button type="submit" class="btn btn-primary" :disabled="submitting()">
+              <span :text="submitting() ? 'Subscribing...' : 'Notify Me'"></span>
+            </button>
+          </form>
+          <p class="form-note" :class="feedbackTone()" :show="Boolean(feedback())" :text="feedback()"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>&copy; {{ year }} Remote Desk by Stacks · MIT License</span>
+      <div class="footer-links">
+        <a href="/app">Web UI</a>
+        <a href="/settings">Settings</a>
+        <a href="/privacy">Privacy</a>
+        <a href="https://vpn.localtunnel.dev">VPN</a>
+        <a href="https://localtunnel.dev">Local Tunnels</a>
+        <a href="{{ repoUrl }}" rel="noreferrer">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script client>
+    const STORAGE_KEY = 'remote-desk-appearance'
+    const isDark = state(typeof document !== 'undefined' && document.documentElement.classList.contains('dark'))
+    const copied = state(false)
+    const email = state('')
+    const submitting = state(false)
+    const feedback = state('')
+    const feedbackTone = state('')
+    let copyTimer = null
+
+    function toggleTheme() {
+      const nextDark = !isDark()
+      isDark.set(nextDark)
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.toggle('dark', nextDark)
+        document.documentElement.setAttribute('color-mode', nextDark ? 'dark' : 'light')
+      }
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ colorMode: nextDark ? 'dark' : 'light' }))
+      }
+      catch {}
+    }
+
+    function copyRelay() {
+      const cmd = 'lt desk:relay --port 4443'
+      const finish = () => {
+        copied.set(true)
+        if (copyTimer) clearTimeout(copyTimer)
+        copyTimer = setTimeout(() => copied.set(false), 1800)
+      }
+      if (navigator.clipboard?.writeText)
+        navigator.clipboard.writeText(cmd).finally(finish)
+      else
+        finish()
+    }
+
+    function readCsrfToken() {
+      try {
+        const match = document.cookie.match(/(?:^|;\s*)X-CSRF-Token=([^;]+)/)
+        return match ? decodeURIComponent(match[1]) : ''
+      }
+      catch { return '' }
+    }
+
+    async function subscribe() {
+      const addr = email().trim()
+      if (!addr || !addr.includes('@')) {
+        feedbackTone.set('err')
+        feedback.set('Enter a valid email address.')
+        return
+      }
+      submitting.set(true)
+      feedback.set('')
+      feedbackTone.set('')
+      try {
+        const csrf = readCsrfToken()
+        const headers = { 'Content-Type': 'application/json' }
+        if (csrf) headers['X-CSRF-Token'] = csrf
+        const res = await fetch('/api/newsletter/subscribe', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ email: addr }),
+        })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok || data.error) {
+          feedbackTone.set('err')
+          feedback.set(data.error || 'Could not subscribe right now. Please try again.')
+        }
+        else {
+          email.set('')
+          feedbackTone.set('ok')
+          feedback.set(data.message || 'Subscribed to Remote Desk release updates.')
+        }
+      }
+      catch {
+        feedbackTone.set('err')
+        feedback.set('Network error while subscribing. Please try again.')
+      }
+      finally {
+        submitting.set(false)
+      }
+    }
+  </script>
 </body>
 </html>

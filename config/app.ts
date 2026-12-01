@@ -12,9 +12,9 @@ export default {
   name: env.APP_NAME ?? 'Remote Desk',
   // Shown on the starter page, the coming-soon page, and any page that sets
   // no description of its own.
-  description: 'Self-hosted remote desktop for macOS built with Stacks, STX, Craft, and ts-remote-desk.',
+  description: 'Self-hosted remote desktop for macOS, iOS, and Android. Built with Stacks, STX, Craft, and ts-remote-desk.',
   env: env.APP_ENV ?? 'local',
-  url: env.APP_URL ?? 'stacks.localhost',
+  url: env.APP_URL ?? 'https://desk.localtunnel.dev',
   redirectUrls: [],
   debug: env.DEBUG ?? false,
   key: env.APP_KEY,

@@ -8,7 +8,7 @@ const loghq = {
   // The key and the origin live in config/services.ts, with every other HQ service.
   key: services.loghq.key,
   baseUrl: services.loghq.url,
-  project: env.LOGHQ_PROJECT || env.APP_NAME,
+  project: env.LOGHQ_PROJECT || services.loghq.project || env.APP_NAME,
   level: 'info',
   environments: REMOTE_TELEMETRY_ENVIRONMENTS,
 } satisfies LogHqLoggingOptions

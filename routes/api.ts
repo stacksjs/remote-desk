@@ -1,6 +1,8 @@
 import type { DeskInputEvent, DeskPermissions, DeskQuality } from 'ts-remote-desk'
+import { env } from '@stacksjs/env'
 import { response, route } from '@stacksjs/router'
 import { renderSVG } from 'uqr'
+import pkg from '../package.json'
 import {
   ensureLocalRelayIfLoopback,
   getDeskManager,
@@ -9,6 +11,7 @@ import {
   stopLocalRelay,
 } from '../app/Support/desk-service'
 import { selfUpdater } from '../app/Support/self-update'
+import { hqStatusFlags, logEvent, reportError } from '../app/Support/telemetry'
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
   try {
@@ -20,7 +23,45 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
   }
 }
 
-route.get('/health', () => response.json({ ok: true, app: 'Remote Desk' }))
+route.get('/health', () => response.json({
+  ok: true,
+  app: 'Remote Desk',
+  version: pkg.version,
+  environment: env.APP_ENV || 'development',
+  hq: hqStatusFlags(),
+}))
+
+route.post('/newsletter/subscribe', async (request: Request) => {
+  const payload = await readBody(request)
+  const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : ''
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    return response.json({ success: false, error: 'Please enter a valid email address.' }, 400)
+
+  const formUrl = String(process.env.COMMSHQ_SIGNUP_FORM_URL || 'https://commshq.org/forms/47f5f1d0-6490-467e-85b6-30409f1c0976/submit').trim()
+  try {
+    const res = await fetch(formUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Origin': 'https://desk.localtunnel.dev',
+      },
+      body: JSON.stringify({ email }),
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '')
+      logEvent('Remote Desk newsletter subscribe rejected', { status: res.status })
+      return response.json({ success: false, error: detail || 'Could not subscribe right now. Please try again.' }, 502)
+    }
+    logEvent('Remote Desk newsletter subscriber added', { source: 'website' })
+    return response.json({ success: true, message: 'You are on the list for Remote Desk release updates.' })
+  }
+  catch (error) {
+    reportError(error, { route: '/api/newsletter/subscribe' })
+    return response.json({ success: false, error: 'Could not reach CommsHQ right now. Please try again.' }, 502)
+  }
+})
 
 route.post('/desk/status', () => {
   const manager = getDeskManager()

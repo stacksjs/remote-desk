@@ -1,8 +1,12 @@
 import type { MobileConfig } from '@stacksjs/types'
 import process from 'node:process'
 import { env } from '@stacksjs/env'
+import { withPairedMobileVersion } from '../app/Support/mobileRelease'
+import pkg from '../package.json'
 
-const mobileUrl = process.env.MOBILE_URL || (env.APP_ENV === 'production' ? 'https://remotedesk.stacksjs.org' : 'http://localhost:3000')
+const envVars = typeof Bun !== 'undefined' ? Bun.env : process.env
+const mobileUrl = (envVars.MOBILE_URL || '').trim() || (env.APP_ENV === 'production' ? 'https://desk.localtunnel.dev' : 'http://localhost:3000')
+const origin = new URL(mobileUrl).origin
 
 const nativeScreens = {
   '/': 'Desk',
@@ -16,18 +20,28 @@ const tabs = [
   { id: '/settings', title: 'Settings', symbol: 'gearshape' },
 ]
 
-export default {
+const crashReporting = {
+  host: env.BUGHQ_HOST || 'https://bughq.org',
+  environment: envVars.BUGHQ_MOBILE_ENVIRONMENT || 'production',
+}
+
+const remoteDeskMobile = {
+  crashReporting,
   ios: {
     appName: 'Remote Desk',
-    bundleId: 'org.stacksjs.remote-desk',
-    version: '0.1.0',
-    buildNumber: '1',
+    bundleId: envVars.IOS_BUNDLE_ID || 'org.stacksjs.remote-desk',
+    version: pkg.version,
+    buildNumber: envVars.IOS_BUILD_NUMBER || '1',
     deploymentTarget: '16.0',
+    teamId: env.APPLE_TEAM_ID || '3JJRNQW6B7',
+    testFlightGroups: ['Team'],
+    crashReporting: { key: envVars.BUGHQ_IOS_KEY || undefined },
     renderer: 'native',
     nativeScreensDir: 'resources/native/mobile',
     nativeScreens,
     tabs,
     url: mobileUrl,
+    associatedDomains: ['applinks:desk.localtunnel.dev'],
     appearance: 'system',
     darkMode: true,
     backgroundColor: '#f4f6f7',
@@ -41,6 +55,20 @@ export default {
     },
     orientations: ['portrait', 'landscape-left', 'landscape-right'],
     urlSchemes: ['remotedesk'],
+    privacy: {
+      tracking: false,
+      collectedDataTypes: [],
+      accessedApiTypes: [
+        {
+          type: 'NSPrivacyAccessedAPICategoryUserDefaults',
+          reasons: ['CA92.1'],
+        },
+      ],
+    },
+    usageDescriptions: {
+      NSCameraUsageDescription: 'Remote Desk uses the camera to scan a pairing QR code shown on your Mac.',
+      NSLocalNetworkUsageDescription: 'Remote Desk connects directly to Macs on your local network for low-latency screen streaming.',
+    },
     appShortcuts: [
       {
         id: 'connect',
@@ -64,18 +92,25 @@ export default {
       deepLinks: true,
       keepAwake: true,
       localNetwork: true,
+      qrScanner: true,
+      share: true,
     },
   },
   android: {
     appName: 'Remote Desk',
-    packageName: 'org.stacksjs.remotedesk',
-    version: '0.1.0',
+    packageName: envVars.ANDROID_PACKAGE_NAME || 'org.stacksjs.remotedesk',
+    version: pkg.version,
     versionCode: 1,
+    minSdk: 26,
+    targetSdk: 35,
+    crashReporting: { key: envVars.BUGHQ_ANDROID_KEY || undefined },
     renderer: 'native',
     nativeScreensDir: 'resources/native/mobile',
     nativeScreens,
     tabs,
     url: mobileUrl,
+    trustedOrigins: [...new Set(['https://desk.localtunnel.dev', origin])],
+    appLinks: [{ host: 'desk.localtunnel.dev', paths: [{ pattern: '/connect' }, { pattern: '/pair' }] }],
     appearance: 'system',
     darkMode: true,
     backgroundColor: '#f4f6f7',
@@ -87,12 +122,17 @@ export default {
       shape: 'rounded',
     },
     urlSchemes: ['remotedesk'],
+    privacyPolicyUrl: 'https://desk.localtunnel.dev/privacy',
     capabilities: {
       haptics: true,
       secureStorage: true,
+      clipboard: true,
       deepLinks: true,
       keepAwake: true,
       localNetwork: true,
+      share: true,
     },
   },
 } satisfies MobileConfig
+
+export default withPairedMobileVersion(remoteDeskMobile, envVars)

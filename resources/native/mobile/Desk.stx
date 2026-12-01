@@ -29,21 +29,44 @@ const viewOnly = state(readDefaultViewOnly())
 const remoteText = state('')
 const notice = state('')
 
-onMount(() => {
-  const stop = mobileDesk.subscribe(next => session.set(next))
-  const applyInvite = (url: string) => {
-    const invite = parseInviteUrl(url)
-    if (!invite) return
-    targetId.set(formatDeskId(invite.id))
-    if (invite.relayUrl) relayUrl.set(invite.relayUrl)
-    if (invite.alias) alias.set(invite.alias)
-    notice.set(`Loaded invite for ${invite.alias || formatDeskId(invite.id)}`)
-    mobileDesk.connect({
-      targetDeskId: invite.id,
-      relayUrl: invite.relayUrl || relayUrl(),
-      viewOnly: viewOnly(),
+const applyInvite = (url: string) => {
+  const invite = parseInviteUrl(url)
+  if (!invite) return false
+  targetId.set(formatDeskId(invite.id))
+  if (invite.relayUrl) relayUrl.set(invite.relayUrl)
+  if (invite.alias) alias.set(invite.alias)
+  notice.set(`Loaded invite for ${invite.alias || formatDeskId(invite.id)}`)
+  mobileDesk.connect({
+    targetDeskId: invite.id,
+    relayUrl: invite.relayUrl || relayUrl(),
+    viewOnly: viewOnly(),
+  })
+  return true
+}
+
+const scanInviteQr = () => {
+  triggerHaptic('selection')
+  try {
+    const scanner = (globalThis as any).craft?.qrScanner
+    if (!scanner?.scan) {
+      notice.set('Open Camera on your phone and scan the QR code shown in Remote Desk on macOS.')
+      return
+    }
+    void Promise.resolve(scanner.scan()).then((result: any) => {
+      const value = typeof result === 'string' ? result : (result?.value || result?.data || '')
+      if (value && !applyInvite(value))
+        notice.set('That QR code is not a valid Remote Desk invite.')
+    }).catch(() => {
+      notice.set('QR scan cancelled.')
     })
   }
+  catch {
+    notice.set('Open Camera on your phone and scan the QR code shown in Remote Desk on macOS.')
+  }
+}
+
+onMount(() => {
+  const stop = mobileDesk.subscribe(next => session.set(next))
   const pending = consumePendingConnectTarget()
   if (pending) {
     targetId.set(formatDeskId(pending.id))
@@ -56,7 +79,7 @@ onMount(() => {
   }
   try {
     const deepLinks = (globalThis as any).craft?.deepLinks
-    if (deepLinks?.initial) void deepLinks.initial().then((u: string) => u && applyInvite(u))
+    if (deepLinks?.initial) void Promise.resolve(deepLinks.initial()).then((u: string) => u && applyInvite(u))
     if (deepLinks?.onLink) deepLinks.onLink((u: string) => applyInvite(u))
   }
   catch {}
@@ -112,7 +135,7 @@ const connectDesk = () => {
   mobileDesk.connect({
     targetDeskId: targetId(),
     pin: pin(),
-    relayUrl: readDefaultRelay(),
+    relayUrl: relayUrl() || readDefaultRelay(),
     viewOnly: viewOnly(),
   })
 }
@@ -232,7 +255,10 @@ const keyEnter = () => { triggerHaptic('selection'); mobileDesk.sendKey('Enter',
           >
             <text class="text-sm font-semibold text-white">Connect</text>
           </a>
-          <a class="items-center rounded-xl bg-gray-200 px-4 py-3 dark:bg-gray-800" @click="saveToAddressBook">
+          <a class="items-center rounded-xl bg-gray-200 px-3.5 py-3 dark:bg-gray-800" @click="scanInviteQr">
+            <text class="text-sm font-medium text-gray-900 dark:text-gray-100">Scan QR</text>
+          </a>
+          <a class="items-center rounded-xl bg-gray-200 px-3.5 py-3 dark:bg-gray-800" @click="saveToAddressBook">
             <text class="text-sm font-medium text-gray-900 dark:text-gray-100">Save</text>
           </a>
         </view>

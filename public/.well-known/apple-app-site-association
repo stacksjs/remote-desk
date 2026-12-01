@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "3JJRNQW6B7.org.stacksjs.remote-desk"
+        ],
+        "components": [
+          {
+            "/": "/connect*"
+          },
+          {
+            "/": "/pair*"
+          }
+        ]
+      }
+    ]
+  }
+}

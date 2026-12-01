@@ -2,6 +2,7 @@ import type { BugHqMonitoringOptions, MonitoringConfig } from '@stacksjs/types'
 import { createDatabaseErrorReporter } from '@stacksjs/database/error-reporter'
 import { createBugHqReporter } from '@stacksjs/error-handling/bughq'
 import { env, initializeIntegration, REMOTE_TELEMETRY_ENVIRONMENTS } from '@stacksjs/env'
+import pkg from '../package.json'
 import services from './services'
 
 const bughq = {
@@ -13,7 +14,7 @@ const bughq = {
   // BugHQ looks this up as a project id and answers "unknown project" for
   // anything else, so there is no default: a key alone identifies the project.
   project: env.BUGHQ_PROJECT || services.bughq.project,
-  release: env.BUGHQ_RELEASE || undefined,
+  release: env.BUGHQ_RELEASE || `remote-desk@${pkg.version}`,
   environments: REMOTE_TELEMETRY_ENVIRONMENTS,
 } satisfies BugHqMonitoringOptions
 
@@ -29,14 +30,11 @@ const remoteReporter = bughqInitialization?.initialized
  * **Monitoring Configuration**
  *
  * Controls the monitoring feature bundle (Error model + error-tracking
- * views and actions). Flip `enabled` to `false` to leave the bundle inert
- * at boot. Manage via `./buddy monitoring:install` /
- * `./buddy monitoring:uninstall` rather than editing this file by hand.
- * Set `BUGHQ_KEY` or `BUGHQ_DSN` to report production and staging errors.
- * Local, test and CI processes do not construct the reporter.
+ * views and actions). Set `BUGHQ_KEY` or `BUGHQ_DSN` to report production
+ * and staging errors. Local, test and CI processes do not construct the reporter.
  */
 export default {
-  enabled: false,
+  enabled: true,
   bughq,
   reporters: [createDatabaseErrorReporter(), ...(remoteReporter ? [remoteReporter] : [])],
 } satisfies MonitoringConfig

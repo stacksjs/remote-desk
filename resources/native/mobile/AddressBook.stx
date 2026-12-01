@@ -6,8 +6,10 @@ const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7]
 import {
   formatDeskId,
   isValidDeskId,
+  mobileDesk,
   normalizeDeskId,
   readDefaultRelay,
+  readDefaultViewOnly,
   readSavedDesks,
   removeSavedDesk,
   setPendingConnectTarget,
@@ -53,7 +55,12 @@ const connectEntry = (idx: number) => {
   if (!entry) return
   triggerHaptic('medium')
   setPendingConnectTarget({ id: entry.id, relayUrl: entry.relayUrl })
-  feedback.set(`Selected ${entry.alias}. Switch to the Remote Desk tab to control it.`)
+  mobileDesk.connect({
+    targetDeskId: entry.id,
+    relayUrl: entry.relayUrl || readDefaultRelay(),
+    viewOnly: readDefaultViewOnly(),
+  })
+  feedback.set(`Connecting to ${entry.alias}…`)
   try {
     ;(globalThis as any).craft?.navigation?.switchTab?.('/')
   }

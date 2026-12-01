@@ -1,5 +1,10 @@
 name: Release
 
+# Unified macOS desktop, iOS companion, and Android companion release pipeline
+# powered by Pantry (pantry-pm/pantry/packages/action).
+#
+# Triggered on any `v*` tag (standard `v0.1.0` or paired mobile `v0.1.0-build.1`)
+# or via workflow_dispatch for manual validation / store uploads.
 on:
   push:
     tags:
@@ -7,141 +12,369 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing release tag to resume
+        description: Release tag (e.g. v0.1.0 or v0.1.0-build.1)
         required: true
         type: string
+      upload-stores:
+        description: Upload iOS IPA to TestFlight/App Store Connect and Android AAB to Google Play
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
+env:
+  APP_ENV: production
+  NODE_ENV: production
+  MOBILE_URL: https://desk.localtunnel.dev
+
 jobs:
-  accept:
-    timeout-minutes: 45
-    name: Accept source CI
+  meta:
+    name: Resolve release metadata
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
     outputs:
-      accepted: ${{ steps.library.outputs.accepted }}
-      tag: ${{ steps.tag.outputs.tag }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      build_number: ${{ steps.resolve.outputs.build_number }}
+      upload_stores: ${{ steps.resolve.outputs.upload_stores }}
     steps:
-      # Always execute the current verifier. Historical source is retained data.
-      - uses: actions/checkout@v6
+      - id: resolve
+        env:
+          RAW_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          UPLOAD_STORES: ${{ github.event.inputs.upload-stores || 'false' }}
+        run: |
+          case "$RAW_TAG" in
+            v*[!a-zA-Z0-9.+-]*|'') echo "Invalid release tag: $RAW_TAG" >&2; exit 1 ;;
+          esac
+          version="${RAW_TAG#v}"
+          build_number="${GITHUB_RUN_NUMBER}"
+          if printf '%s' "$version" | grep -q -- '-build\.'; then
+            build_number="${version##*-build.}"
+            version="${version%%-build.*}"
+          fi
+          {
+            echo "tag=$RAW_TAG"
+            echo "version=$version"
+            echo "build_number=$build_number"
+            echo "upload_stores=$UPLOAD_STORES"
+          } >> "$GITHUB_OUTPUT"
+
+  macos:
+    name: macOS Desktop (.dmg)
+    needs: meta
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@cdb82193cb344c2b881a88ea79f88243f5522e0f # v0.11.75
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Pantry and Apple signing
+        id: pantry
+        uses: pantry-pm/pantry/packages/action@cc31afad22f2950b37d5918171f72ae6299dbe8c
         with:
           install: 'false'
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Select release tag
-        id: tag
+          apple-signing: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 != '' && 'true' || 'false' }}
+          apple-signing-application-certificate: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
+          apple-signing-certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+
+      - name: Install Craft runtime via Pantry
+        run: pantry install craft-native.org || true
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify observability wiring
+        run: bun scripts/check-observability.ts
         env:
-          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        # Validate structured workflow output before using it in later jobs.
+          DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+
+      - name: Store Apple notary credentials
+        if: secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != ''
         run: |
-          case "$RELEASE_TAG" in
-            *[!a-zA-Z0-9.+-]*|'') exit 1 ;;
-          esac
-          printf 'tag=%s\n' "$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-        # Keep source acceptance outputs on its own structured step below.
-      - name: Accept exact library source
-        id: library
+          xcrun notarytool store-credentials remotedesk-notary \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_SPECIFIC_PASSWORD"
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-        run: bun buddy release:accept --tag "$RELEASE_TAG" --directory storage/framework/runtime/accepted-library-release
-      - name: Retain accepted candidate and source receipt
-        if: steps.library.outputs.accepted == 'true'
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+
+      - name: Build macOS desktop bundle
+        run: ./buddy build:desktop
+        env:
+          DESKTOP_SIGNING_IDENTITY: ${{ steps.pantry.outputs.apple-signing-identity || vars.DESKTOP_SIGNING_IDENTITY_NAME }}
+          DESKTOP_NOTARY_PROFILE: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && 'remotedesk-notary' || '' }}
+
+      - name: Collect macOS artifacts
+        run: |
+          mkdir -p release-macos
+          find storage/framework/desktop-dmg storage/framework/desktop-dist -maxdepth 2 \( -name '*.dmg' -o -name 'update.json' -o -name '*.zip' \) -exec cp {} release-macos/ \; 2>/dev/null || true
+          ls -la release-macos
+
+      - name: Stage macOS release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: stacks-accepted-library
-          path: storage/framework/runtime/accepted-library-release/
-          if-no-files-found: error
-          retention-days: 30
+          name: release-macos
+          path: release-macos/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  ios:
+    name: iOS Companion (.ipa)
+    needs: meta
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Pantry and iOS signing
+        id: pantry
+        uses: pantry-pm/pantry/packages/action@cc31afad22f2950b37d5918171f72ae6299dbe8c
+        with:
+          install: 'false'
+          apple-signing: ${{ secrets.APPLE_IOS_CERTIFICATE_BASE64 != '' && 'true' || 'false' }}
+          apple-signing-application-certificate: ${{ secrets.APPLE_IOS_CERTIFICATE_BASE64 }}
+          apple-signing-certificate-password: ${{ secrets.APPLE_IOS_CERTIFICATE_PASSWORD || secrets.APPLE_CERTIFICATE_PASSWORD }}
+          apple-signing-provisioning-profile: ${{ secrets.APPLE_IOS_PROVISIONING_PROFILE_BASE64 }}
+          apple-signing-install-profile: 'true'
+
+      - name: Install XcodeGen via Pantry
+        run: ./buddy setup:ios || brew install xcodegen
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify mobile observability wiring
+        run: bun scripts/check-observability.ts --mobile
+        env:
+          DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+
+      - name: Generate and compile iOS project
+        run: ./buddy build:ios
+        env:
+          IOS_APP_VERSION: ${{ needs.meta.outputs.version }}
+          MOBILE_APP_VERSION: ${{ needs.meta.outputs.version }}
+          IOS_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
+          MOBILE_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
+          DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+
+      - name: Archive and export signed IPA
+        id: archive
+        if: secrets.APPLE_IOS_CERTIFICATE_BASE64 != '' && secrets.APPLE_IOS_PROVISIONING_PROFILE_BASE64 != ''
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '3JJRNQW6B7' }}
+          SIGN_ID: ${{ steps.pantry.outputs.apple-signing-identity }}
+          PROFILE_NAME: ${{ steps.pantry.outputs.apple-signing-provisioning-profile-name }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          BUILD_NUM: ${{ needs.meta.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          ios_dir="storage/framework/mobile/ios"
+          xcodeproj=$(find "$ios_dir" -maxdepth 2 -name '*.xcodeproj' | head -1)
+          scheme=$(xcodebuild -list -json -project "$xcodeproj" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.project.schemes[0] || "Remote Desk")')
+          archive_path="$RUNNER_TEMP/RemoteDesk.xcarchive"
+          export_dir="$RUNNER_TEMP/ipa-export"
+          mkdir -p "$export_dir" build/ios
+
+          xcodebuild archive \
+            -project "$xcodeproj" \
+            -scheme "$scheme" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$archive_path" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="$SIGN_ID" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME"
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>${SIGN_ID}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>org.stacksjs.remote-desk</key><string>${PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive \
+            -archivePath "$archive_path" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$export_dir"
+
+          ipa=$(find "$export_dir" -name '*.ipa' | head -1)
+          dest="build/ios/remote-desk-${VERSION}-build.${BUILD_NUM}.ipa"
+          cp "$ipa" "$dest"
+          echo "ipa=$dest" >> "$GITHUB_OUTPUT"
+          echo "archive_path=$archive_path" >> "$GITHUB_OUTPUT"
+
+      - name: Upload iOS dSYMs to BugHQ
+        if: steps.archive.outputs.archive_path != '' && secrets.BUGHQ_IOS_UPLOAD_TOKEN != ''
+        env:
+          CI_XCODEBUILD_ACTION: archive
+          CI_ARCHIVE_PATH: ${{ steps.archive.outputs.archive_path }}
+          CI_TAG: ${{ needs.meta.outputs.tag }}
+          CI_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
+          BUGHQ_IOS_UPLOAD_TOKEN: ${{ secrets.BUGHQ_IOS_UPLOAD_TOKEN }}
+        run: sh ci_scripts/ci_post_xcodebuild.sh
+
+      - name: Deliver iOS IPA to App Store Connect via Pantry
+        if: steps.archive.outputs.ipa != '' && secrets.APP_STORE_CONNECT_API_KEY_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' && secrets.APP_STORE_CONNECT_PRIVATE_KEY != ''
+        uses: pantry-pm/pantry/packages/action@cc31afad22f2950b37d5918171f72ae6299dbe8c
+        with:
+          install: 'false'
+          release-app-store: 'true'
+          release-app-store-package: ${{ steps.archive.outputs.ipa }}
+          release-app-store-platform: ios
+          release-app-store-validate-only: ${{ needs.meta.outputs.upload_stores == 'true' && 'false' || 'true' }}
+          app-store-connect-api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          app-store-connect-issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          app-store-connect-private-key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+
+      - name: Stage iOS release artifacts
+        if: steps.archive.outputs.ipa != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: build/ios/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  android:
+    name: Android Companion (.apk & .aab)
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build signed Android APK and AAB
+        id: build
+        if: secrets.ANDROID_RELEASE_KEYSTORE_BASE64 != ''
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_APP_LINKS_SHA256: ${{ secrets.ANDROID_APP_LINKS_SHA256 }}
+          DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+        run: |
+          bun scripts/build-android-release.ts --version "${{ needs.meta.outputs.version }}" --build "${{ needs.meta.outputs.build_number }}"
+          aab=$(find build/android -name '*.aab' | head -1)
+          echo "aab=$aab" >> "$GITHUB_OUTPUT"
+
+      - name: Verify unsigned Android project when keystore secret is unset
+        if: secrets.ANDROID_RELEASE_KEYSTORE_BASE64 == ''
+        run: |
+          echo "::notice::ANDROID_RELEASE_KEYSTORE_BASE64 is not set; compiling Android project without release signing."
+          ./buddy build:android
+        env:
+          ANDROID_APP_VERSION: ${{ needs.meta.outputs.version }}
+          ANDROID_VERSION_CODE: ${{ needs.meta.outputs.build_number }}
+
+      - name: Deliver Android AAB to Google Play via Pantry
+        if: steps.build.outputs.aab != '' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != ''
+        uses: pantry-pm/pantry/packages/action@cc31afad22f2950b37d5918171f72ae6299dbe8c
+        with:
+          install: 'false'
+          release-google-play: 'true'
+          release-google-play-bundle: ${{ steps.build.outputs.aab }}
+          release-google-play-package: org.stacksjs.remotedesk
+          release-google-play-track: internal
+          release-google-play-draft: ${{ needs.meta.outputs.upload_stores == 'true' && 'false' || 'true' }}
+          google-play-service-account-json: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+
+      - name: Stage Android release artifacts
+        if: steps.build.outputs.aab != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: build/android/*
+          if-no-files-found: warn
+          retention-days: 7
 
   publish:
-    name: Publish exact libraries
-    needs: accept
-    if: needs.accept.outputs.accepted == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 0
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@cdb82193cb344c2b881a88ea79f88243f5522e0f # v0.11.75
-        with:
-          install: 'false'
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - uses: actions/download-artifact@v4
-        with:
-          name: stacks-accepted-library
-          path: storage/framework/runtime/library-release/
-      - name: Publish original archives and read back actual bytes
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          BUN_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_USERCONFIG: ${{ github.workspace }}/.npmrc
-        # Native publication reaccepts provider ownership and compares the local
-        # candidate to the original provider ZIP before invoking the publisher.
-        run: |
-          umask 077
-          printf '//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > .npmrc
-          chmod 600 .npmrc
-          bun buddy release:publish
-      - name: Retain registry receipt
-        uses: actions/upload-artifact@v4
-        with:
-          name: stacks-library-registry-receipt
-          path: |
-            storage/framework/runtime/library-release/registry-receipt.json
-            storage/framework/runtime/library-release/accepted-source.json
-            storage/framework/runtime/library-release/candidate.json
-          if-no-files-found: error
-
-  release:
-    name: GitHub release
-    needs: [accept, publish]
-    if: always() && needs.accept.result == 'success' && (needs.publish.result == 'success' || needs.accept.outputs.accepted != 'true')
+    name: Publish unified GitHub Release via Pantry
+    needs: [meta, macos, ios, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@cdb82193cb344c2b881a88ea79f88243f5522e0f # v0.11.75
-        with:
-          install: 'false'
-      - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Fetch durable release receipts
-        if: needs.accept.outputs.accepted == 'true'
+
+      - name: Download built release assets
         uses: actions/download-artifact@v4
         with:
-          name: stacks-library-registry-receipt
-          path: storage/framework/runtime/library-release-receipts/
-      - name: Create standard GitHub release
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.accept.outputs.tag }}
-          HAS_LIBRARIES: ${{ needs.accept.outputs.accepted }}
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Inspect staged release assets
         run: |
-          if [ "$HAS_LIBRARIES" = 'true' ]; then
-            bun buddy release:github "$RELEASE_TAG" --assets storage/framework/runtime/library-release-receipts/candidate.json,storage/framework/runtime/library-release-receipts/accepted-source.json,storage/framework/runtime/library-release-receipts/registry-receipt.json
-          else
-            bun buddy release:github "$RELEASE_TAG"
-          fi
+          mkdir -p release-assets
+          ls -la release-assets
+
+      - name: Publish GitHub Release and SHA-256 checksums through Pantry
+        uses: pantry-pm/pantry/packages/action@cc31afad22f2950b37d5918171f72ae6299dbe8c
+        with:
+          install: 'false'
+          release: 'true'
+          release-tag: ${{ needs.meta.outputs.tag }}
+          release-name: Remote Desk ${{ needs.meta.outputs.tag }}
+          release-changelog: auto
+          release-checksums: sha256
+          release-files: |
+            release-assets/*.dmg
+            release-assets/*.zip
+            release-assets/*.ipa
+            release-assets/*.apk
+            release-assets/*.aab
+            release-assets/*.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
