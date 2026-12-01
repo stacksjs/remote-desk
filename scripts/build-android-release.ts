@@ -53,12 +53,12 @@ await withAndroidReleaseSigning(root, async (signingEnv) => {
     GRADLE_OPTS: `${signingEnv.GRADLE_OPTS || ''} -Dorg.gradle.configuration-cache=false -Dorg.gradle.daemon=false`.trim(),
   }
 
-  async function run(command: string[], cwd = root, capture = false): Promise<string> {
+  async function run(command: string[], cwd = root, capture = false, mergeStderr = false): Promise<string> {
     const child = Bun.spawn(command, { cwd, env, stdout: capture ? 'pipe' : 'inherit', stderr: capture ? 'pipe' : 'inherit' })
-    const [output] = capture ? await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]) : ['']
+    const [stdout, stderr] = capture ? await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]) : ['', '']
     if (await child.exited !== 0)
-      throw new Error(`Android release step failed: ${command[0]}`)
-    return output
+      throw new Error(`Android release step failed: ${command[0]}${stderr ? `\n${stderr.trim()}` : ''}`)
+    return mergeStderr ? `${stdout}\n${stderr}` : stdout
   }
 
   await run(['./buddy', 'build:android', '--bundle'])
@@ -82,14 +82,14 @@ await withAndroidReleaseSigning(root, async (signingEnv) => {
   if (!badging.includes(`versionCode='${number}'`) || !badging.includes(`versionName='${release.version}'`))
     throw new Error('Compiled APK identity differs from the release identity')
 
-  const certificate = await run([join(sdk, 'build-tools', tools, 'apksigner'), 'verify', '--verbose', '--print-certs', apk], root, true)
-  const digest = /Signer #1 certificate SHA-256 digest: ([a-f0-9]{64})/i.exec(certificate)?.[1]
-  const fingerprint = digest?.match(/../g)?.join(':').toUpperCase()
-  const expected = androidSigningValue(root, 'ANDROID_APP_LINKS_SHA256')
+  const certificate = await run([join(sdk, 'build-tools', tools, 'apksigner'), 'verify', '--verbose', '--print-certs', apk], root, true, true)
+  const rawDigest = /certificate SHA-256 digest:\s*([a-f0-9:]{64,95})/i.exec(certificate)?.[1]?.replace(/:/g, '')
+  const fingerprint = rawDigest?.match(/../g)?.join(':').toUpperCase()
+  const expected = androidSigningValue(root, 'ANDROID_APP_LINKS_SHA256').trim().toUpperCase()
   const statements = await Bun.file(join(root, 'public/.well-known/assetlinks.json')).json()
   const declared = statements.find((entry: { target?: { package_name?: string, sha256_cert_fingerprints?: string[] } }) => entry.target?.package_name === 'org.stacksjs.remotedesk')?.target?.sha256_cert_fingerprints
-  if (fingerprint !== expected || !declared?.includes(fingerprint))
-    throw new Error('APK signing certificate does not match public/.well-known/assetlinks.json')
+  if (!fingerprint || fingerprint !== expected || !declared?.includes(fingerprint))
+    throw new Error(`APK signing certificate (${fingerprint || 'unparsed'} via build-tools/${tools}) does not match expected (${expected}) or public/.well-known/assetlinks.json (${JSON.stringify(declared)}).\napksigner output:\n${certificate.trim().slice(0, 800)}`)
 
   const jar = await run(['jarsigner', '-verify', aab], root, true)
   if (!jar.includes('jar verified.'))
