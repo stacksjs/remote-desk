@@ -146,7 +146,8 @@ jobs:
             mkdir -p "$staging"
             cp -R "$app_path" "$staging/"
             ln -s /Applications "$staging/Applications"
-            hdiutil create -volname "Remote Desk" -srcfolder "$staging" -ov -format UDZO "$dmg_out"
+            dmg_mb=$(du -sm "$staging" | awk '{print $1 + 64}')
+            hdiutil create -volname "Remote Desk" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"
             sign_id="${SIGN_ID:-${APPLE_SIGNING_IDENTITY:-}}"
             if [ -n "$sign_id" ]; then
               codesign --force --timestamp --sign "$sign_id" "$dmg_out"
