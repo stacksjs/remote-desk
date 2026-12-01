@@ -182,11 +182,11 @@ jobs:
           apple-signing-provisioning-profile: ${{ secrets.APPLE_IOS_PROVISIONING_PROFILE_BASE64 }}
           apple-signing-install-profile: 'true'
 
-      - name: Install XcodeGen via Pantry
-        run: ./buddy setup:ios || brew install xcodegen
-
       - name: Install Dependencies
         run: bun install --frozen-lockfile
+
+      - name: Install XcodeGen via Pantry
+        run: ./buddy setup:ios
 
       - name: Verify mobile observability wiring
         run: bun scripts/check-observability.ts --mobile
@@ -317,7 +317,17 @@ jobs:
           java-version: '21'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER=$(find "$SDK/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $SDK/cmdline-tools" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -335,6 +345,7 @@ jobs:
           ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
           ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
           ANDROID_APP_LINKS_SHA256: ${{ secrets.ANDROID_APP_LINKS_SHA256 }}
+          BUGHQ_UPLOAD_TOKEN: ${{ secrets.BUGHQ_ANDROID_UPLOAD_TOKEN }}
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
         run: |
           bun scripts/build-android-release.ts --version "${{ needs.meta.outputs.version }}" --build "${{ needs.meta.outputs.build_number }}"
