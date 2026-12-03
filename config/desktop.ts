@@ -11,14 +11,14 @@ import type { DesktopConfig } from '@stacksjs/types'
 export default {
   macos: {
     appName: 'Remote Desk',
-    bundleId: 'org.stacksjs.remote-desk',
+    bundleId: 'com.stacksjs.remote-desk',
     agent: true,
     nativeScreens: ['Main'],
     window: { width: 1060, height: 660, minWidth: 740, minHeight: 540 },
   },
   webview: {
     appName: 'Remote Desk',
-    appId: 'org.stacksjs.remote-desk',
+    appId: 'com.stacksjs.remote-desk',
     description: 'Self-hosted remote desktop for macOS built with Stacks, STX, Craft, and ts-remote-desk.',
     window: {
       title: 'Remote Desk',
@@ -33,7 +33,7 @@ export default {
       components: ['resources/components'],
     },
     macos: {
-      bundleId: 'org.stacksjs.remote-desk',
+      bundleId: 'com.stacksjs.remote-desk',
       minimumSystemVersion: '15.0',
       category: 'public.app-category.utilities',
     },

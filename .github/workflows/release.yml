@@ -268,7 +268,7 @@ jobs:
             <key>signingCertificate</key><string>${SIGN_ID}</string>
             <key>provisioningProfiles</key>
             <dict>
-              <key>org.stacksjs.remote-desk</key><string>${PROFILE_NAME}</string>
+              <key>com.stacksjs.remote-desk</key><string>${PROFILE_NAME}</string>
             </dict>
           </dict>
           </plist>
@@ -303,7 +303,7 @@ jobs:
           release-app-store: 'true'
           release-app-store-package: ${{ steps.archive.outputs.ipa }}
           release-app-store-platform: ios
-          release-app-store-bundle-id: org.stacksjs.remote-desk
+          release-app-store-bundle-id: com.stacksjs.remote-desk
           release-app-store-version: ${{ needs.meta.outputs.version }}
           release-app-store-build-number: ${{ needs.meta.outputs.build_number }}
           release-app-store-validate-only: 'false'
@@ -399,7 +399,7 @@ jobs:
           install: 'false'
           release-google-play: 'true'
           release-google-play-bundle: ${{ steps.build.outputs.aab }}
-          release-google-play-package-name: org.stacksjs.remotedesk
+          release-google-play-package-name: com.stacksjs.remotedesk
           release-google-play-track: internal
           release-google-play-status: completed
           release-google-play-service-account: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}

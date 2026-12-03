@@ -87,7 +87,7 @@ await withAndroidReleaseSigning(root, async (signingEnv) => {
   const fingerprint = rawDigest?.match(/../g)?.join(':').toUpperCase()
   const expected = androidSigningValue(root, 'ANDROID_APP_LINKS_SHA256').trim().toUpperCase()
   const statements = await Bun.file(join(root, 'public/.well-known/assetlinks.json')).json()
-  const declared = statements.find((entry: { target?: { package_name?: string, sha256_cert_fingerprints?: string[] } }) => entry.target?.package_name === 'org.stacksjs.remotedesk')?.target?.sha256_cert_fingerprints
+  const declared = statements.find((entry: { target?: { package_name?: string, sha256_cert_fingerprints?: string[] } }) => entry.target?.package_name === 'com.stacksjs.remotedesk')?.target?.sha256_cert_fingerprints
   if (!fingerprint || fingerprint !== expected || !declared?.includes(fingerprint))
     throw new Error(`APK signing certificate (${fingerprint || 'unparsed'} via build-tools/${tools}) does not match expected (${expected}) or public/.well-known/assetlinks.json (${JSON.stringify(declared)}).\napksigner output:\n${certificate.trim().slice(0, 800)}`)
 

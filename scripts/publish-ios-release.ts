@@ -16,7 +16,7 @@ if (!tag)
   throw new Error('Pass the canonical mobile release tag, e.g. v0.1.0-build.1')
 
 const plan = androidReleasePlan(root, tag)
-const bundleId = mobile.ios?.bundleId || 'org.stacksjs.remote-desk'
+const bundleId = mobile.ios?.bundleId || 'com.stacksjs.remote-desk'
 const credentials = appStoreConnectCredentials()
 if (!credentials)
   throw new Error('App Store Connect credentials are required to retrieve the signed IPA')

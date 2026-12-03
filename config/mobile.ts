@@ -29,7 +29,7 @@ const remoteDeskMobile = {
   crashReporting,
   ios: {
     appName: 'Remote Desk',
-    bundleId: envVars.IOS_BUNDLE_ID || 'org.stacksjs.remote-desk',
+    bundleId: envVars.IOS_BUNDLE_ID || 'com.stacksjs.remote-desk',
     version: pkg.version,
     buildNumber: envVars.IOS_BUILD_NUMBER || '1',
     deploymentTarget: '16.0',
@@ -98,7 +98,7 @@ const remoteDeskMobile = {
   },
   android: {
     appName: 'Remote Desk',
-    packageName: envVars.ANDROID_PACKAGE_NAME || 'org.stacksjs.remotedesk',
+    packageName: envVars.ANDROID_PACKAGE_NAME || 'com.stacksjs.remotedesk',
     version: pkg.version,
     versionCode: 1,
     minSdk: 26,

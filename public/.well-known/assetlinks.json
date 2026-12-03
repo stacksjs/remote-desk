@@ -5,7 +5,7 @@
     ],
     "target": {
       "namespace": "android_app",
-      "package_name": "org.stacksjs.remotedesk",
+      "package_name": "com.stacksjs.remotedesk",
       "sha256_cert_fingerprints": [
         "CC:53:A8:51:9D:B4:06:B4:16:A9:B5:EB:46:D6:5A:C7:BB:25:7B:80:2D:8F:51:2C:E2:89:4F:35:3A:9B:85:17"
       ]

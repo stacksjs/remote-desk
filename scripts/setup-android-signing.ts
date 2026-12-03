@@ -13,7 +13,7 @@ const assetLinks = [
     relation: ['delegate_permission/common.handle_all_urls'],
     target: {
       namespace: 'android_app',
-      package_name: 'org.stacksjs.remotedesk',
+      package_name: 'com.stacksjs.remotedesk',
       sha256_cert_fingerprints: [fingerprint],
     },
   },
@@ -23,7 +23,7 @@ const aasa = {
   applinks: {
     details: [
       {
-        appIDs: ['3JJRNQW6B7.org.stacksjs.remote-desk'],
+        appIDs: ['3JJRNQW6B7.com.stacksjs.remote-desk'],
         components: [
           { '/': '/connect*' },
           { '/': '/pair*' },

@@ -50,7 +50,7 @@ export function verifyAppleReleaseIdentity(
   profile: Record<string, unknown>,
   release: { version: string, build: number },
   team: string,
-  bundleId = 'org.stacksjs.remote-desk',
+  bundleId = 'com.stacksjs.remote-desk',
 ): void {
   if (info.CFBundleIdentifier !== bundleId || info.CFBundleShortVersionString !== release.version || info.CFBundleVersion !== String(release.build))
     throw new Error('The IPA identity differs from the paired release')
