@@ -53,7 +53,7 @@ const toggleViewOnly = () => {
         <text class="pb-1 text-xs text-gray-500 dark:text-gray-400">WebSocket Relay URL</text>
         <text-input
           class="rounded-xl bg-gray-100 px-3 py-2 text-xs text-gray-900 dark:bg-gray-800 dark:text-gray-100"
-          placeholder="wss://api.localtunnel.dev/desk/ws"
+          placeholder="wss://relay.desk.localtunnel.dev/desk/ws"
           :value="relayUrl()"
           @change="onRelayChange"
         ></text-input>

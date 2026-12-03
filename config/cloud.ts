@@ -79,6 +79,24 @@ export const tsCloud: TsCloudConfig = {
         DB_DATABASE_PATH: SHARED_DATABASE,
       },
     },
+
+    relay: {
+      root: '.',
+      exclude: EXCLUDE,
+      domain: 'relay.desk.localtunnel.dev',
+      start: 'bun scripts/desk-relay.ts',
+      port: 3532,
+      healthCheck: { path: '/health' },
+      preStart: [
+        'bun install --frozen-lockfile',
+      ],
+      env: {
+        PORT: '3532',
+        HOST: '127.0.0.1',
+        APP_ENV: 'production',
+        NODE_ENV: 'production',
+      },
+    },
   },
 
   infrastructure: {

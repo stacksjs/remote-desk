@@ -48,7 +48,45 @@ const RELAY_KEY = 'remotedesk.mobile.relay'
 const QUALITY_KEY = 'remotedesk.mobile.quality'
 const VIEW_ONLY_KEY = 'remotedesk.mobile.viewOnly'
 const PENDING_TARGET_KEY = 'remotedesk.mobile.pendingTarget'
-const DEFAULT_RELAY = 'wss://api.localtunnel.dev/desk/ws'
+const PEER_ID_KEY = 'remotedesk.mobile.peerId'
+export const DEFAULT_RELAY = 'wss://relay.desk.localtunnel.dev/desk/ws'
+
+function readOrCreatePeerId(): string {
+  try {
+    const existing = globalThis.localStorage?.getItem(PEER_ID_KEY)
+    if (existing && /^\d{9}$/.test(existing)) return existing
+  }
+  catch {}
+  let digits = ''
+  for (let i = 0; i < 9; i++) {
+    const min = i === 0 ? 1 : 0
+    digits += String(min + Math.floor(Math.random() * (10 - min)))
+  }
+  try {
+    globalThis.localStorage?.setItem(PEER_ID_KEY, digits)
+  }
+  catch {}
+  return digits
+}
+
+function makeRequestId(): string {
+  try {
+    if (typeof globalThis.crypto?.randomUUID === 'function')
+      return globalThis.crypto.randomUUID()
+  }
+  catch {}
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function mobilePlatformLabel(): string {
+  try {
+    const craft = (globalThis as any).craft
+    if (craft?.platform === 'android') return 'Android'
+    if (craft?.platform === 'ios') return 'iOS'
+  }
+  catch {}
+  return 'iOS'
+}
 
 function clamp01(n: number): number {
   return Math.max(0, Math.min(1, Math.round(n * 1000) / 1000))
@@ -86,11 +124,14 @@ export function parseInviteUrl(rawUrl: string): { id: string, relayUrl?: string,
 
 export function readDefaultRelay(): string {
   try {
-    return globalThis.localStorage?.getItem(RELAY_KEY) || DEFAULT_RELAY
+    const saved = globalThis.localStorage?.getItem(RELAY_KEY)
+    if (saved && !saved.includes('api.localtunnel.dev')) return saved
+    if (saved?.includes('api.localtunnel.dev')) {
+      globalThis.localStorage?.setItem(RELAY_KEY, DEFAULT_RELAY)
+    }
   }
-  catch {
-    return DEFAULT_RELAY
-  }
+  catch {}
+  return DEFAULT_RELAY
 }
 
 export function writeDefaultRelay(url: string): string {
@@ -241,6 +282,8 @@ function emptySession(): MobileDeskSession {
 
 export class MobileDeskClient {
   private ws: WebSocket | null = null
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null
+  private activeRequestId: string | null = null
   private session: MobileDeskSession = emptySession()
   private listeners = new Set<(snap: MobileDeskSession) => void>()
 
@@ -270,6 +313,22 @@ export class MobileDeskClient {
     }
   }
 
+  private startHeartbeat(ws: WebSocket): void {
+    this.stopHeartbeat()
+    this.heartbeatTimer = setInterval(() => {
+      if (this.ws === ws && ws.readyState === 1) {
+        this.sendJson({ type: 'ping', ts: Date.now() })
+      }
+    }, 20_000)
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer)
+      this.heartbeatTimer = null
+    }
+  }
+
   connect(input: { targetDeskId: string, relayUrl?: string, pin?: string, viewOnly?: boolean }): MobileDeskSession {
     const id = normalizeDeskId(input.targetDeskId)
     if (!isValidDeskId(id)) {
@@ -280,9 +339,19 @@ export class MobileDeskClient {
 
     this.disconnect(false)
     const relayUrl = (input.relayUrl || readDefaultRelay()).trim()
+    const requestId = makeRequestId()
+    const requestedPermissions = {
+      control: !input.viewOnly,
+      clipboard: true,
+      fileTransfer: true,
+      audio: false,
+    }
+
+    this.activeRequestId = requestId
     this.session = {
       ...emptySession(),
       state: 'connecting',
+      sessionId: requestId,
       targetDeskId: id,
       relayUrl,
       viewOnly: Boolean(input.viewOnly),
@@ -295,50 +364,75 @@ export class MobileDeskClient {
       this.ws = ws
 
       ws.onopen = () => {
+        if (this.ws !== ws) return
+        this.sendJson({ type: 'ping', ts: Date.now() })
+        this.startHeartbeat(ws)
         this.sendJson({
-          type: 'desk_connect',
+          type: 'connect-request',
+          requestId,
           targetDeskId: id,
-          pin: input.pin || undefined,
-          viewOnly: Boolean(input.viewOnly),
-          viewerName: 'Remote Desk Mobile',
-          quality: this.session.quality,
+          peerId: readOrCreatePeerId(),
+          peerName: 'Remote Desk Mobile',
+          peerOs: mobilePlatformLabel(),
+          pin: input.pin?.trim() || undefined,
+          requestedPermissions,
         })
         this.session.state = 'awaiting-approval'
         this.emit()
       }
 
       ws.onmessage = (event) => {
+        if (this.ws !== ws) return
         try {
           const msg = JSON.parse(String(event.data || '{}'))
-          if (msg.type === 'desk_connected' || msg.type === 'session_accepted') {
-            this.session.state = (msg.viewOnly || this.session.viewOnly) ? 'view-only' : 'connected'
-            this.session.sessionId = msg.sessionId || null
-            this.session.remoteName = msg.hostName || msg.alias || formatDeskId(id)
-            this.session.remoteOs = msg.hostOs || 'macOS'
-            this.session.error = null
+          if (msg.type === 'pong' && typeof msg.ts === 'number') {
+            this.session.latencyMs = Math.max(1, Date.now() - msg.ts)
             this.emit()
           }
-          else if (msg.type === 'desk_frame' || msg.type === 'frame') {
+          else if (msg.type === 'connect-response') {
+            if (msg.requestId && this.activeRequestId && msg.requestId !== this.activeRequestId)
+              return
+            if (!msg.accepted) {
+              this.session.state = 'error'
+              this.session.error = msg.reason || 'Remote host rejected the connection'
+              this.emit()
+              return
+            }
+            const canControl = msg.grantedPermissions ? Boolean(msg.grantedPermissions.control) : !this.session.viewOnly
+            this.session.state = canControl ? 'connected' : 'view-only'
+            this.session.viewOnly = !canControl
+            this.session.sessionId = msg.requestId || requestId
+            this.session.remoteName = msg.hostName || formatDeskId(id)
+            this.session.remoteOs = msg.hostOs || 'macOS'
+            this.session.error = null
+            this.sendJson({ type: 'quality', sessionId: this.session.sessionId, quality: this.session.quality })
+            this.emit()
+          }
+          else if (msg.type === 'frame') {
+            if (msg.sessionId && this.session.sessionId && msg.sessionId !== this.session.sessionId)
+              return
             const mime = msg.mime || 'image/jpeg'
-            const data = typeof msg.data === 'string' ? msg.data : ''
-            if (data) {
-              this.session.frameDataUrl = data.startsWith('data:') ? data : `data:${mime};base64,${data}`
+            const raw = typeof msg.dataUrl === 'string' ? msg.dataUrl : (typeof msg.data === 'string' ? msg.data : '')
+            if (raw) {
+              this.session.frameDataUrl = raw.startsWith('data:') ? raw : `data:${mime};base64,${raw}`
               this.session.frameWidth = Number(msg.width || 0)
               this.session.frameHeight = Number(msg.height || 0)
-              this.session.frameSeq += 1
-              if (typeof msg.sentAt === 'number') {
-                this.session.latencyMs = Math.max(1, Date.now() - msg.sentAt)
+              this.session.frameSeq = Number(msg.seq || this.session.frameSeq + 1)
+              const sentAt = typeof msg.timestamp === 'number' ? msg.timestamp : msg.sentAt
+              if (typeof sentAt === 'number') {
+                this.session.latencyMs = Math.max(1, Date.now() - sentAt)
               }
               this.emit()
             }
           }
-          else if (msg.type === 'desk_rejected' || msg.type === 'desk_error' || msg.type === 'error') {
+          else if (msg.type === 'error') {
             this.session.state = 'error'
-            this.session.error = msg.message || msg.reason || 'Remote host rejected the connection'
+            this.session.error = msg.message || msg.reason || 'Remote host reported an error'
             this.emit()
           }
-          else if (msg.type === 'desk_disconnected') {
-            this.session = { ...emptySession(), lastAction: 'Session ended by host' }
+          else if (msg.type === 'disconnect') {
+            this.stopHeartbeat()
+            this.session = { ...emptySession(), lastAction: msg.reason || 'Session ended by host' }
             this.emit()
           }
         }
@@ -346,13 +440,18 @@ export class MobileDeskClient {
       }
 
       ws.onerror = () => {
+        if (this.ws !== ws) return
+        this.stopHeartbeat()
         this.session.state = 'error'
         this.session.error = `Could not reach relay at ${relayUrl}`
         this.emit()
       }
 
       ws.onclose = () => {
-        if (this.ws === ws) this.ws = null
+        if (this.ws === ws) {
+          this.stopHeartbeat()
+          this.ws = null
+        }
         if (this.session.state === 'connected' || this.session.state === 'view-only' || this.session.state === 'awaiting-approval') {
           this.session = emptySession()
           this.emit()
@@ -360,6 +459,7 @@ export class MobileDeskClient {
       }
     }
     catch (err) {
+      this.stopHeartbeat()
       this.session.state = 'error'
       this.session.error = err instanceof Error ? err.message : 'Failed to open WebSocket connection'
       this.emit()
@@ -369,13 +469,18 @@ export class MobileDeskClient {
   }
 
   disconnect(emitState = true): void {
+    this.stopHeartbeat()
+    this.activeRequestId = null
     if (this.ws) {
+      const socket = this.ws
+      this.ws = null
       try {
-        this.sendJson({ type: 'desk_disconnect', sessionId: this.session.sessionId })
-        this.ws.close()
+        if (socket.readyState === 1 && this.session.sessionId) {
+          socket.send(JSON.stringify({ type: 'disconnect', sessionId: this.session.sessionId, reason: 'Disconnected by viewer' }))
+        }
+        socket.close()
       }
       catch {}
-      this.ws = null
     }
     this.session = emptySession()
     if (emitState) this.emit()
@@ -384,7 +489,8 @@ export class MobileDeskClient {
   setQuality(quality: MobileDeskQuality): void {
     this.session.quality = quality
     writeDefaultQuality(quality)
-    this.sendJson({ type: 'desk_quality', sessionId: this.session.sessionId, quality })
+    if (this.session.sessionId)
+      this.sendJson({ type: 'quality', sessionId: this.session.sessionId, quality })
     this.emit()
   }
 
@@ -393,7 +499,8 @@ export class MobileDeskClient {
     this.session.cursorX = clamp01(this.session.cursorX + dx * step)
     this.session.cursorY = clamp01(this.session.cursorY + dy * step)
     this.session.lastAction = 'Move pointer'
-    this.sendJson({ type: 'desk_input', sessionId: this.session.sessionId, event: { kind: 'mouse-move', x: this.session.cursorX, y: this.session.cursorY } })
+    if (this.session.sessionId)
+      this.sendJson({ type: 'input', sessionId: this.session.sessionId, event: { kind: 'mouse-move', x: this.session.cursorX, y: this.session.cursorY } })
     this.emit()
   }
 
@@ -401,7 +508,8 @@ export class MobileDeskClient {
     this.session.cursorX = 0.5
     this.session.cursorY = 0.5
     this.session.lastAction = 'Center pointer'
-    this.sendJson({ type: 'desk_input', sessionId: this.session.sessionId, event: { kind: 'mouse-move', x: 0.5, y: 0.5 } })
+    if (this.session.sessionId)
+      this.sendJson({ type: 'input', sessionId: this.session.sessionId, event: { kind: 'mouse-move', x: 0.5, y: 0.5 } })
     this.emit()
   }
 
@@ -414,51 +522,61 @@ export class MobileDeskClient {
   click(button: 'left' | 'right' = 'left', dbl = false): void {
     const kind = dbl ? 'mouse-dblclick' : 'mouse-click'
     this.session.lastAction = dbl ? 'Double click' : button === 'right' ? 'Right click' : 'Click'
-    this.sendJson({
-      type: 'desk_input',
-      sessionId: this.session.sessionId,
-      event: { kind, x: this.session.cursorX, y: this.session.cursorY, button },
-    })
+    if (this.session.sessionId) {
+      this.sendJson({
+        type: 'input',
+        sessionId: this.session.sessionId,
+        event: { kind, x: this.session.cursorX, y: this.session.cursorY, button },
+      })
+    }
     this.emit()
   }
 
   scroll(dy: number): void {
     this.session.lastAction = dy < 0 ? 'Scroll up' : 'Scroll down'
-    this.sendJson({
-      type: 'desk_input',
-      sessionId: this.session.sessionId,
-      event: { kind: 'scroll', x: this.session.cursorX, y: this.session.cursorY, dx: 0, dy },
-    })
+    if (this.session.sessionId) {
+      this.sendJson({
+        type: 'input',
+        sessionId: this.session.sessionId,
+        event: { kind: 'scroll', x: this.session.cursorX, y: this.session.cursorY, dx: 0, dy },
+      })
+    }
     this.emit()
   }
 
   sendKey(key: string, modifiers?: MobileDeskModifiers, label?: string): void {
     this.session.lastAction = label || key
-    this.sendJson({
-      type: 'desk_input',
-      sessionId: this.session.sessionId,
-      event: { kind: 'key', key, modifiers },
-    })
+    if (this.session.sessionId) {
+      this.sendJson({
+        type: 'input',
+        sessionId: this.session.sessionId,
+        event: { kind: 'key', key, action: 'press', modifiers },
+      })
+    }
     this.emit()
   }
 
   sendText(text: string): void {
     this.session.lastAction = 'Typed text'
-    this.sendJson({
-      type: 'desk_input',
-      sessionId: this.session.sessionId,
-      event: { kind: 'text', text },
-    })
+    if (this.session.sessionId) {
+      this.sendJson({
+        type: 'input',
+        sessionId: this.session.sessionId,
+        event: { kind: 'text', text },
+      })
+    }
     this.emit()
   }
 
   sendClipboard(text: string): void {
     this.session.lastAction = 'Synced clipboard'
-    this.sendJson({
-      type: 'desk_clipboard',
-      sessionId: this.session.sessionId,
-      text,
-    })
+    if (this.session.sessionId) {
+      this.sendJson({
+        type: 'clipboard',
+        sessionId: this.session.sessionId,
+        text,
+      })
+    }
     this.emit()
   }
 }

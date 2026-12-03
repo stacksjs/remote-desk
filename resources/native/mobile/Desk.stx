@@ -196,6 +196,9 @@ const keySpotlight = () => { triggerHaptic('selection'); mobileDesk.sendKey(' ',
 const keyAppSwitch = () => { triggerHaptic('selection'); mobileDesk.sendKey('Tab', { meta: true }, '⌘ Tab') }
 const keyCopy = () => { triggerHaptic('selection'); mobileDesk.sendKey('c', { meta: true }, '⌘ C') }
 const keyPaste = () => { triggerHaptic('selection'); mobileDesk.sendKey('v', { meta: true }, '⌘ V') }
+const keyCloseWindow = () => { triggerHaptic('selection'); mobileDesk.sendKey('w', { meta: true }, '⌘ W') }
+const keyLockScreen = () => { triggerHaptic('medium'); mobileDesk.sendKey('q', { meta: true, ctrl: true }, 'Lock Mac') }
+const keyBackspace = () => { triggerHaptic('selection'); mobileDesk.sendKey('Backspace', undefined, 'Delete') }
 const keyEscape = () => { triggerHaptic('selection'); mobileDesk.sendKey('Escape', undefined, 'Esc') }
 const keyEnter = () => { triggerHaptic('selection'); mobileDesk.sendKey('Enter', undefined, 'Return') }
 </script>
@@ -355,7 +358,12 @@ const keyEnter = () => { triggerHaptic('selection'); mobileDesk.sendKey('Enter',
           </view>
           <view class="mt-2 flex-row gap-2">
             <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keyEscape"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">Esc</text></a>
+            <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keyBackspace"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">Delete</text></a>
             <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keyEnter"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">Return</text></a>
+          </view>
+          <view class="mt-2 flex-row gap-2">
+            <a class="flex-1 items-center rounded-lg bg-gray-100 py-2 dark:bg-gray-800" @click="keyCloseWindow"><text class="text-xs font-medium text-gray-900 dark:text-gray-100">⌘ W Close</text></a>
+            <a class="flex-1 items-center rounded-lg bg-amber-100 py-2 dark:bg-amber-950" @click="keyLockScreen"><text class="text-xs font-medium text-amber-800 dark:text-amber-300">⌃⌘ Q Lock Mac</text></a>
           </view>
         </view>
       @endif

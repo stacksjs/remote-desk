@@ -1,7 +1,7 @@
 import * as os from 'node:os'
 import * as path from 'node:path'
 import process from 'node:process'
-import { DeskManager, DeskRelay } from 'ts-remote-desk'
+import { DEFAULT_CLOUD_RELAY_URL, DeskManager, DeskRelay } from 'ts-remote-desk'
 
 function resolveDataDir(): string {
   const override = process.env.REMOTE_DESK_DATA_DIR
@@ -18,7 +18,15 @@ let shutdownRegistered = false
 
 export function getDeskManager(): DeskManager {
   if (!managerInstance) {
-    managerInstance = new DeskManager({ dataDir: resolveDataDir() })
+    managerInstance = new DeskManager({
+      dataDir: resolveDataDir(),
+      defaultRelayUrl: process.env.REMOTE_DESK_RELAY_URL || DEFAULT_CLOUD_RELAY_URL,
+    })
+    // Migrate legacy broken relay URL if persisted from an earlier build
+    const snap = managerInstance.snapshot()
+    if (!snap.relayUrl || snap.relayUrl.includes('api.localtunnel.dev')) {
+      managerInstance.updateConfig({ relayUrl: process.env.REMOTE_DESK_RELAY_URL || DEFAULT_CLOUD_RELAY_URL })
+    }
     registerShutdown()
   }
   return managerInstance
