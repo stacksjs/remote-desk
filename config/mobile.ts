@@ -72,17 +72,17 @@ const remoteDeskMobile = {
     appShortcuts: [
       {
         id: 'connect',
-        title: 'Connect to Mac',
+        title: 'Connect to Computer',
         symbol: 'desktopcomputer',
         url: 'remotedesk:///',
-        phrases: ['Connect to my Mac in {app}'],
+        phrases: ['Connect to my computer in {app}'],
       },
       {
         id: 'address-book',
         title: 'Open Address Book',
         symbol: 'book.closed',
         url: 'remotedesk:///address-book',
-        phrases: ['Open saved Macs in {app}'],
+        phrases: ['Open saved computers in {app}'],
       },
     ],
     capabilities: {
