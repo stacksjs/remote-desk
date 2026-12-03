@@ -92,7 +92,7 @@ jobs:
 
       - name: Setup Pantry and Apple signing
         id: pantry
-        uses: pantry-pm/pantry/packages/action@2fa2dd76c42f890cd6fc7d74b8a703ed1b3411a6
+        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
         with:
           install: 'false'
           apple-signing: ${{ steps.flags.outputs.has_signing }}
@@ -199,7 +199,7 @@ jobs:
 
       - name: Setup Pantry and iOS signing
         id: pantry
-        uses: pantry-pm/pantry/packages/action@2fa2dd76c42f890cd6fc7d74b8a703ed1b3411a6
+        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
         with:
           install: 'false'
           apple-signing: ${{ steps.flags.outputs.has_signing }}
@@ -297,7 +297,7 @@ jobs:
 
       - name: Deliver iOS IPA to App Store Connect & TestFlight via Pantry
         if: steps.archive.outputs.ipa != '' && steps.flags.outputs.has_asc == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@2fa2dd76c42f890cd6fc7d74b8a703ed1b3411a6
+        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
         with:
           install: 'false'
           release-app-store: 'true'
@@ -308,6 +308,7 @@ jobs:
           release-app-store-build-number: ${{ needs.meta.outputs.build_number }}
           release-app-store-validate-only: 'false'
           release-app-store-testflight-group: Internal Testers
+          release-app-store-testers: chris@stacksjs.com,chrisbreuer93@gmail.com
           release-app-store-whats-new: 'Remote Desk ${{ needs.meta.outputs.version }} (build ${{ needs.meta.outputs.build_number }})'
           release-app-store-api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           release-app-store-issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -394,7 +395,7 @@ jobs:
 
       - name: Deliver Android AAB to Google Play via Pantry
         if: steps.build.outputs.aab != '' && steps.flags.outputs.has_play == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@2fa2dd76c42f890cd6fc7d74b8a703ed1b3411a6
+        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
         with:
           install: 'false'
           release-google-play: 'true'
@@ -437,7 +438,7 @@ jobs:
           ls -la release-assets
 
       - name: Publish GitHub Release and SHA-256 checksums through Pantry
-        uses: pantry-pm/pantry/packages/action@2fa2dd76c42f890cd6fc7d74b8a703ed1b3411a6
+        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
         with:
           install: 'false'
           release: 'true'
