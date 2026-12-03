@@ -93,6 +93,8 @@ export const tsCloud: TsCloudConfig = {
       env: {
         PORT: '3532',
         HOST: '127.0.0.1',
+        API_URL: 'http://127.0.0.1:3531',
+        PORT_API: '3531',
         APP_ENV: 'production',
         NODE_ENV: 'production',
       },
