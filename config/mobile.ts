@@ -53,7 +53,7 @@ const remoteDeskMobile = {
       size: 96,
       shape: 'rounded',
     },
-    orientations: ['portrait', 'landscape-left', 'landscape-right'],
+    orientations: ['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right'],
     urlSchemes: ['remotedesk'],
     privacy: {
       tracking: false,
