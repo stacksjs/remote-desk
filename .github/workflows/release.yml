@@ -18,7 +18,7 @@ on:
       upload-stores:
         description: Upload iOS IPA to TestFlight/App Store Connect and Android AAB to Google Play
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -46,7 +46,8 @@ jobs:
       - id: resolve
         env:
           RAW_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-          UPLOAD_STORES: ${{ github.event.inputs.upload-stores || 'false' }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_UPLOAD_STORES: ${{ github.event.inputs.upload-stores }}
         run: |
           case "$RAW_TAG" in
             v*[!a-zA-Z0-9.+-]*|'') echo "Invalid release tag: $RAW_TAG" >&2; exit 1 ;;
@@ -57,11 +58,16 @@ jobs:
             build_number="${version##*-build.}"
             version="${version%%-build.*}"
           fi
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            upload_stores="${INPUT_UPLOAD_STORES:-true}"
+          else
+            upload_stores="true"
+          fi
           {
             echo "tag=$RAW_TAG"
             echo "version=$version"
             echo "build_number=$build_number"
-            echo "upload_stores=$UPLOAD_STORES"
+            echo "upload_stores=$upload_stores"
           } >> "$GITHUB_OUTPUT"
 
   macos:
@@ -92,7 +98,7 @@ jobs:
 
       - name: Setup Pantry and Apple signing
         id: pantry
-        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
+        uses: pantry-pm/pantry/packages/action@288e3aebbea46293a5ef055f7d0522f682f4859c
         with:
           install: 'false'
           apple-signing: ${{ steps.flags.outputs.has_signing }}
@@ -199,7 +205,7 @@ jobs:
 
       - name: Setup Pantry and iOS signing
         id: pantry
-        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
+        uses: pantry-pm/pantry/packages/action@288e3aebbea46293a5ef055f7d0522f682f4859c
         with:
           install: 'false'
           apple-signing: ${{ steps.flags.outputs.has_signing }}
@@ -297,7 +303,7 @@ jobs:
 
       - name: Deliver iOS IPA to App Store Connect & TestFlight via Pantry
         if: steps.archive.outputs.ipa != '' && steps.flags.outputs.has_asc == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
+        uses: pantry-pm/pantry/packages/action@288e3aebbea46293a5ef055f7d0522f682f4859c
         with:
           install: 'false'
           release-app-store: 'true'
@@ -395,7 +401,7 @@ jobs:
 
       - name: Deliver Android AAB to Google Play via Pantry
         if: steps.build.outputs.aab != '' && steps.flags.outputs.has_play == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
+        uses: pantry-pm/pantry/packages/action@288e3aebbea46293a5ef055f7d0522f682f4859c
         with:
           install: 'false'
           release-google-play: 'true'
@@ -438,7 +444,7 @@ jobs:
           ls -la release-assets
 
       - name: Publish GitHub Release and SHA-256 checksums through Pantry
-        uses: pantry-pm/pantry/packages/action@5cd39f156309baab8db4807293297fe72dedfb23
+        uses: pantry-pm/pantry/packages/action@288e3aebbea46293a5ef055f7d0522f682f4859c
         with:
           install: 'false'
           release: 'true'
