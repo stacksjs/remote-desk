@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@e628a32827e740a0469e9316e89b6aabb5d2bb05
+        uses: pantry-pm/pantry/packages/action@bd4dfb38bfe866377b6db3afae5ea17a41cc9083
         with:
           install: 'false'
 
@@ -58,7 +58,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@e628a32827e740a0469e9316e89b6aabb5d2bb05
+        uses: pantry-pm/pantry/packages/action@bd4dfb38bfe866377b6db3afae5ea17a41cc9083
         with:
           install: 'false'
 
@@ -91,7 +91,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@e628a32827e740a0469e9316e89b6aabb5d2bb05
+        uses: pantry-pm/pantry/packages/action@bd4dfb38bfe866377b6db3afae5ea17a41cc9083
         with:
           install: 'false'
 

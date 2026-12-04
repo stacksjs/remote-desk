@@ -98,7 +98,7 @@ jobs:
 
       - name: Setup Pantry and Apple signing
         id: pantry
-        uses: pantry-pm/pantry/packages/action@e628a32827e740a0469e9316e89b6aabb5d2bb05
+        uses: pantry-pm/pantry/packages/action@bd4dfb38bfe866377b6db3afae5ea17a41cc9083
         with:
           install: 'false'
           apple-signing: ${{ steps.flags.outputs.has_signing }}
@@ -205,7 +205,7 @@ jobs:
 
       - name: Setup Pantry and iOS signing
         id: pantry
-        uses: pantry-pm/pantry/packages/action@e628a32827e740a0469e9316e89b6aabb5d2bb05
+        uses: pantry-pm/pantry/packages/action@bd4dfb38bfe866377b6db3afae5ea17a41cc9083
         with:
           install: 'false'
           apple-signing: ${{ steps.flags.outputs.has_signing }}
@@ -303,7 +303,7 @@ jobs:
 
       - name: Deliver iOS IPA to App Store Connect & TestFlight via Pantry
         if: steps.archive.outputs.ipa != '' && steps.flags.outputs.has_asc == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@e628a32827e740a0469e9316e89b6aabb5d2bb05
+        uses: pantry-pm/pantry/packages/action@bd4dfb38bfe866377b6db3afae5ea17a41cc9083
         with:
           install: 'false'
           release-app-store: 'true'
@@ -401,7 +401,7 @@ jobs:
 
       - name: Deliver Android AAB to Google Play via Pantry
         if: steps.build.outputs.aab != '' && steps.flags.outputs.has_play == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@e628a32827e740a0469e9316e89b6aabb5d2bb05
+        uses: pantry-pm/pantry/packages/action@bd4dfb38bfe866377b6db3afae5ea17a41cc9083
         with:
           install: 'false'
           release-google-play: 'true'
@@ -444,7 +444,7 @@ jobs:
           ls -la release-assets
 
       - name: Publish GitHub Release and SHA-256 checksums through Pantry
-        uses: pantry-pm/pantry/packages/action@e628a32827e740a0469e9316e89b6aabb5d2bb05
+        uses: pantry-pm/pantry/packages/action@bd4dfb38bfe866377b6db3afae5ea17a41cc9083
         with:
           install: 'false'
           release: 'true'
