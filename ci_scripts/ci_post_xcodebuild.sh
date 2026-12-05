@@ -19,18 +19,24 @@ if [ ! -d "$DSYM_DIR" ]; then
   exit 0
 fi
 
-TMP_ZIP="$(mktemp -t remote-desk-dsyms).zip"
-trap 'rm -f "$TMP_ZIP"' EXIT
-(cd "$DSYM_DIR" && zip -qr "$TMP_ZIP" .)
-
 BUGHQ_HOST="${BUGHQ_HOST:-https://bughq.org}"
 RELEASE_TAG="${CI_TAG:-remote-desk@${CI_BUILD_NUMBER:-1}}"
+TMP_GZ="$(mktemp -t remote-desk-symbols).gz"
+trap 'rm -f "$TMP_GZ"' EXIT
 
-curl --fail --silent --show-error \
-  -X POST "${BUGHQ_HOST%/}/api/v1/symbols/dsym" \
-  -H "Authorization: Bearer ${BUGHQ_IOS_UPLOAD_TOKEN}" \
-  -F "platform=ios" \
-  -F "release=${RELEASE_TAG}" \
-  -F "file=@${TMP_ZIP}" >/dev/null
+UPLOADED=0
+for dsym in "$DSYM_DIR"/*.dSYM; do
+  [ -d "$dsym" ] || continue
+  if ! /usr/bin/symbols -arch arm64 "$dsym" | gzip -c > "$TMP_GZ"; then
+    continue
+  fi
+  [ -s "$TMP_GZ" ] || continue
+  curl --fail --silent --show-error \
+    -X POST "${BUGHQ_HOST%/}/api/debug-files?kind=apple" \
+    -H "Authorization: Bearer ${BUGHQ_IOS_UPLOAD_TOKEN}" \
+    -H "Content-Type: application/gzip" \
+    --data-binary "@${TMP_GZ}" >/dev/null
+  UPLOADED=$((UPLOADED + 1))
+done
 
-echo "Uploaded Remote Desk iOS dSYMs to BugHQ for ${RELEASE_TAG}."
+echo "Uploaded ${UPLOADED} Remote Desk iOS symbol map(s) to BugHQ for ${RELEASE_TAG}."
