@@ -240,11 +240,18 @@ jobs:
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '3JJRNQW6B7' }}
           SIGN_ID: ${{ steps.pantry.outputs.apple-signing-identity }}
-          PROFILE_NAME: ${{ steps.pantry.outputs.apple-signing-provisioning-profile-name }}
+          PROFILE_PATH: ${{ steps.pantry.outputs.apple-signing-provisioning-profile }}
           VERSION: ${{ needs.meta.outputs.version }}
           BUILD_NUM: ${{ needs.meta.outputs.build_number }}
         run: |
           set -euo pipefail
+          profile_plist="$RUNNER_TEMP/profile.plist"
+          security cms -D -i "$PROFILE_PATH" > "$profile_plist"
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$profile_plist")
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$profile_plist")
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          cp "$PROFILE_PATH" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
           ios_dir="storage/framework/mobile/ios"
           xcodeproj=$(find "$ios_dir" -maxdepth 2 -name '*.xcodeproj' | head -1)
           scheme=$(xcodebuild -list -json -project "$xcodeproj" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.project.schemes[0] || "Remote Desk")')
