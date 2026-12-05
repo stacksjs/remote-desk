@@ -68,13 +68,13 @@
   },
   "dependencies": {
     "@iconify-json/f7": "^1.2.2",
-    "@stacksjs/actions": "^0.75.735",
-    "@stacksjs/desktop": "0.2.978",
-    "@stacksjs/env": "^0.75.735",
-    "@stacksjs/path": "^0.75.735",
-    "@stacksjs/stx": "0.2.978",
-    "localtunnels": "^0.3.2",
-    "stacks": "^0.75.735",
+    "@stacksjs/actions": "^0.75.794",
+    "@stacksjs/desktop": "0.2.1012",
+    "@stacksjs/env": "^0.75.794",
+    "@stacksjs/path": "^0.75.794",
+    "@stacksjs/stx": "0.2.1012",
+    "localtunnels": "^0.3.11",
+    "stacks": "^0.75.794",
     "ts-remote-desk": "github:stacksjs/ts-remote-desk#v0.1.2",
     "uqr": "^0.1.3"
   },
@@ -92,11 +92,11 @@
     "commit-msg": "bun x gitlint --edit \"$1\""
   },
   "devDependencies": {
-    "@actions/expressions": "0.3.61",
-    "@iconify-json/lucide": "^1.2.162",
-    "@stacksjs/components": "0.2.978",
-    "better-dx": "^0.2.39",
-    "bun-plugin-stx": "0.2.978"
+    "@actions/expressions": "0.3.62",
+    "@iconify-json/lucide": "^1.2.164",
+    "@stacksjs/components": "0.2.1012",
+    "better-dx": "^0.2.44",
+    "bun-plugin-stx": "0.2.1012"
   },
   "overrides": {
     "ts-images": "0.2.35",
