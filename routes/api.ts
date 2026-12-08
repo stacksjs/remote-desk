@@ -17,6 +17,10 @@ import {
   ensureLocalRelayIfLoopback,
   getDeskManager,
   getLocalRelayStatus,
+  openMacPermissionSettings,
+  readAppIconAsset,
+  resolveAppBundleInfo,
+  revealAppInFinder,
   startLocalRelay,
   stopLocalRelay,
 } from '../app/Support/desk-service'
@@ -428,9 +432,40 @@ route.post('/desk/permissions/open', async (request: Request) => {
   if (denied)
     return denied
   const payload = await readBody(request)
-  if (payload.kind !== 'accessibility' && payload.kind !== 'screen-recording')
+  if (payload.kind !== 'accessibility' && payload.kind !== 'screen-recording' && payload.kind !== 'notifications')
     return response.json({ success: false, error: 'Invalid permission kind' }, 400)
-  return response.json({ success: getDeskManager().openPermission(payload.kind) })
+  return response.json({ success: openMacPermissionSettings(payload.kind) })
+})
+
+route.get('/desk/permissions/app-info', (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const info = resolveAppBundleInfo()
+  return response.json({
+    success: true,
+    ...info,
+    permissions: getDeskManager().snapshot().systemPermissions,
+  })
+})
+
+route.post('/desk/permissions/reveal-app', (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const result = revealAppInFinder()
+  return response.json(result, result.success ? 200 : 400)
+})
+
+route.get('/desk/app-icon', () => {
+  const asset = readAppIconAsset()
+  return new Response(asset.body, {
+    status: 200,
+    headers: {
+      'content-type': asset.contentType,
+      'cache-control': 'public, max-age=86400',
+    },
+  })
 })
 
 route.post('/desk/relay/start', async (request: Request) => {

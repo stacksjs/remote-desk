@@ -1115,6 +1115,7 @@
       DeskSnapshot,
       DeskTransferItem,
       LocalRelayStatus,
+      NotificationPermissionStatus,
       RemoteDeskStore,
       TabId,
     } from '../functions/desk-api'
@@ -1141,6 +1142,16 @@
           open?: (opts: Record<string, unknown>) => Promise<void>
           startDrag?: () => void
         }
+        notifications?: {
+          getPermissionStatus?: () => Promise<string>
+          requestPermission?: () => Promise<boolean>
+          show?: (opts: { title: string, body?: string }) => Promise<void>
+        }
+      }
+      Notification?: {
+        permission?: string
+        requestPermission?: () => Promise<string>
+        new (title: string, options?: { body?: string }): unknown
       }
     }
 
@@ -1346,6 +1357,15 @@
     const deskAccessMode = derived<DeskAccessMode>(() => deskSnapshot()?.accessMode || 'prompt')
     const deskHasPin = derived(() => Boolean(deskSnapshot()?.hasUnattendedPin))
     const deskPermissions = derived(() => deskSnapshot()?.systemPermissions || { supported: false, screenRecording: false, accessibility: false })
+    const notificationStatus = state<NotificationPermissionStatus>('unknown')
+    const permissionsPromptDismissed = state(false)
+    let lastNotifiedRequestId = ''
+    const needsSystemSetup = derived(() => {
+      const perms = deskPermissions()
+      if (!perms.supported)
+        return false
+      return !perms.screenRecording || !perms.accessibility || notificationStatus() !== 'granted'
+    })
     const deskDefaultQuality = derived(() => deskSnapshot()?.quality || 'balanced')
     const deskActiveDisplay = derived(() => deskSnapshot()?.activeDisplay || 1)
     const deskDisplays = derived<DeskDisplayInfo[]>(() => deskSnapshot()?.displays || [])
@@ -1603,14 +1623,130 @@
       }
     }
 
-    async function openDeskPermission(kind: 'screen-recording' | 'accessibility'): Promise<void> {
+    function normalizeNotificationStatus(raw: unknown): NotificationPermissionStatus {
+      const s = String(raw || '').toLowerCase()
+      if (s === 'granted' || s === 'authorized' || s === 'provisional' || s === 'ephemeral')
+        return 'granted'
+      if (s === 'denied')
+        return 'denied'
+      if (s === 'notdetermined' || s === 'default' || s === 'prompt')
+        return 'notDetermined'
+      return 'unknown'
+    }
+
+    async function refreshNotificationStatus(): Promise<void> {
+      const g = globalThis as unknown as CraftGlobal
+      try {
+        if (typeof g.craft?.notifications?.getPermissionStatus === 'function') {
+          const status = await g.craft.notifications.getPermissionStatus()
+          notificationStatus.set(normalizeNotificationStatus(status))
+          return
+        }
+      }
+      catch {}
+      if (g.Notification && typeof g.Notification.permission === 'string')
+        notificationStatus.set(normalizeNotificationStatus(g.Notification.permission))
+    }
+
+    function openPermissionHelper(focus?: 'notifications' | 'screen-recording' | 'accessibility'): void {
+      const url = new URL('/permissions', location.origin)
+      if (focus)
+        url.searchParams.set('focus', focus)
+      const craftWin = (globalThis as unknown as CraftGlobal).craft?.window
+      if (typeof craftWin?.open === 'function') {
+        craftWin.open({
+          name: 'permissions',
+          title: 'Remote Desk Permissions',
+          url: url.toString(),
+          width: 390,
+          height: 540,
+          minWidth: 360,
+          minHeight: 480,
+          alwaysOnTop: true,
+          resizable: false,
+          minimizable: false,
+          titlebarHidden: true,
+          webWindowMaterial: true,
+          chromeControls: false,
+          persistentStorage: true,
+        }).catch(() => {
+          window.open(url.toString(), 'remote-desk-permissions', 'width=390,height=540,resizable=no')
+        })
+        return
+      }
+      window.open(url.toString(), 'remote-desk-permissions', 'width=390,height=540,resizable=no')
+    }
+
+    async function requestSystemNotifications(): Promise<void> {
+      const g = globalThis as unknown as CraftGlobal
+      try {
+        if (typeof g.craft?.notifications?.requestPermission === 'function') {
+          const granted = await g.craft.notifications.requestPermission()
+          await refreshNotificationStatus()
+          if (granted) {
+            showToast('System notifications enabled')
+            try {
+              await g.craft.notifications.show?.({
+                title: 'Remote Desk Notifications Ready',
+                body: 'You will be alerted whenever a device requests access to this Mac.',
+              })
+            }
+            catch {}
+            return
+          }
+          await openDeskPermission('notifications')
+          return
+        }
+        if (typeof g.Notification?.requestPermission === 'function') {
+          const result = await g.Notification.requestPermission()
+          notificationStatus.set(normalizeNotificationStatus(result))
+          if (result === 'granted') {
+            showToast('System notifications enabled')
+            return
+          }
+        }
+      }
+      catch {}
+      await openDeskPermission('notifications')
+    }
+
+    function dismissPermissionsPrompt(): void {
+      permissionsPromptDismissed.set(true)
+    }
+
+    function notifyIncomingRequest(req: { requestId: string, peerName: string, peerId: string } | null): void {
+      if (!req || req.requestId === lastNotifiedRequestId)
+        return
+      lastNotifiedRequestId = req.requestId
+      const title = 'Incoming Remote Desk Request'
+      const body = `${req.peerName || 'Remote device'} (${formatDeskCode(req.peerId)}) wants to connect to this Mac.`
+      const g = globalThis as unknown as CraftGlobal
+      if (typeof g.craft?.notifications?.show === 'function') {
+        void g.craft.notifications.show({ title, body }).catch(() => {})
+        return
+      }
+      if (g.Notification && g.Notification.permission === 'granted') {
+        try {
+          void new g.Notification(title, { body })
+        }
+        catch {}
+      }
+    }
+
+    async function openDeskPermission(kind: 'screen-recording' | 'accessibility' | 'notifications'): Promise<void> {
+      openPermissionHelper(kind)
       try {
         const res = await apiPost('/api/desk/permissions/open', { kind })
         if (res.success === false) {
           showToast(res.error || 'Could not open System Settings')
           return
         }
-        showToast(kind === 'accessibility' ? 'Opened Accessibility settings' : 'Opened Screen Recording settings')
+        if (kind === 'notifications')
+          showToast('Opened Notification Settings')
+        else if (kind === 'accessibility')
+          showToast('Opened Accessibility — drag Remote Desk icon into the list')
+        else
+          showToast('Opened Screen Recording — drag Remote Desk icon into the list')
       }
       catch {
         showToast('Could not reach Remote Desk agent')
@@ -2134,17 +2270,21 @@
 
     useEventListener('focus', () => {
       void refreshDesk()
+      void refreshNotificationStatus()
       void checkPendingDeepLink()
     }, { target: window })
 
     useEventListener('visibilitychange', () => {
-      if (!document.hidden)
+      if (!document.hidden) {
         void refreshDesk()
+        void refreshNotificationStatus()
+      }
     }, { target: document })
 
     onMount(() => {
       syncSidebarAttribute(sidebarCollapsed())
       void refreshDesk()
+      void refreshNotificationStatus()
       void checkPendingDeepLink()
       void checkUpdateBadge()
 
@@ -2155,6 +2295,7 @@
         onSnapshot: (data) => {
           if (data.desk) {
             deskSnapshot.set(data.desk)
+            notifyIncomingRequest(data.desk.incomingRequest)
             if (!deskRelayInput())
               deskRelayInput.set(data.desk.relayUrl || '')
           }
@@ -2273,6 +2414,9 @@
       deskAccessMode,
       deskHasPin,
       deskPermissions,
+      notificationStatus,
+      permissionsPromptDismissed,
+      needsSystemSetup,
       deskDefaultQuality,
       deskActiveDisplay,
       deskDisplays,
@@ -2313,6 +2457,9 @@
       toggleRelayBindLan,
       copyDeskId,
       openDeskPermission,
+      openPermissionHelper,
+      requestSystemNotifications,
+      dismissPermissionsPrompt,
       respondIncoming,
       connectToDesk,
       quickConnectAddress,

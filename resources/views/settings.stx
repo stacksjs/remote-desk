@@ -132,12 +132,18 @@
     </SettingsPane>
 
     <SettingsPane id="permissions" title="Permissions &amp; Relay">
-      <SettingsGroup header="macOS Permissions" footer="macOS requires explicit system approval before any app can capture the display or inject cursor events.">
+      <SettingsGroup header="macOS Permissions" footer="macOS requires explicit system approval before any app can capture the display, inject cursor events, or deliver alerts. Click Open Settings to launch System Settings alongside our draggable Remote Desk icon.">
+        <SettingsRow label="System Notifications" description="Alerts you immediately when a device requests access to this Mac." icon="i-f7-bell-badge-fill" tone="orange" setting="perm-notifications" keywords="notifications alerts banner">
+          <button type="button" class="rd-btn" @click="requestOrOpenNotifications()" :text="notifGranted() ? 'Allowed' : 'Allow / Open Settings'"></button>
+        </SettingsRow>
         <SettingsRow label="Screen Recording" description="Streams this display to approved remote peers." icon="i-f7-eye-fill" tone="blue" setting="perm-screen" keywords="privacy capture display">
-          <button type="button" class="rd-btn" @click="openPermission('screen-recording')" :text="deskPermissions().screenRecording ? 'Granted' : 'Open Settings'"></button>
+          <button type="button" class="rd-btn" @click="openPermission('screen-recording')" :text="deskPermissions().screenRecording ? 'Granted' : 'Open & Drag'"></button>
         </SettingsRow>
         <SettingsRow label="Accessibility" description="Allows approved peers to move the cursor and type." icon="i-f7-keyboard" tone="indigo" setting="perm-accessibility" keywords="privacy input control">
-          <button type="button" class="rd-btn" @click="openPermission('accessibility')" :text="deskPermissions().accessibility ? 'Granted' : 'Open Settings'"></button>
+          <button type="button" class="rd-btn" @click="openPermission('accessibility')" :text="deskPermissions().accessibility ? 'Granted' : 'Open & Drag'"></button>
+        </SettingsRow>
+        <SettingsRow label="Drag-to-Approve Helper" description="Opens a floating window with the Remote Desk icon to drag directly into System Settings." icon="i-f7-macwindow" tone="teal" setting="perm-helper" keywords="drag icon helper approve">
+          <button type="button" class="rd-btn" @click="openPermissionHelper()">Open Helper…</button>
         </SettingsRow>
       </SettingsGroup>
 
@@ -203,8 +209,18 @@
     interface CraftGlobal {
       craft?: {
         window?: {
+          open?: (opts: Record<string, unknown>) => Promise<void>
           setAppearance?: (mode: string) => void
         }
+        notifications?: {
+          getPermissionStatus?: () => Promise<string>
+          requestPermission?: () => Promise<boolean>
+          show?: (opts: { title: string, body?: string }) => Promise<void>
+        }
+      }
+      Notification?: {
+        permission?: string
+        requestPermission?: () => Promise<string>
       }
     }
 
@@ -235,6 +251,7 @@
     const deskFormattedId = derived(() => deskSnapshot()?.formattedDeskId || '--- --- ---')
     const deskHasPin = derived(() => Boolean(deskSnapshot()?.hasUnattendedPin))
     const deskPermissions = derived(() => deskSnapshot()?.systemPermissions || { supported: false, screenRecording: false, accessibility: false })
+    const notifGranted = state(false)
     const deskDefaultPerms = derived<DeskPermissions>(() => deskSnapshot()?.defaultPermissions || { control: true, clipboard: true, fileTransfer: true, audio: false })
     const deskDefaultQuality = derived(() => deskSnapshot()?.quality || 'balanced')
 
@@ -414,14 +431,84 @@
       }
     }
 
-    async function openPermission(kind: 'screen-recording' | 'accessibility'): Promise<void> {
+    function openPermissionHelper(focus?: 'notifications' | 'screen-recording' | 'accessibility'): void {
+      const url = new URL('/permissions', location.origin)
+      if (focus)
+        url.searchParams.set('focus', focus)
+      const craftWin = (globalThis as unknown as CraftGlobal).craft?.window
+      if (typeof craftWin?.open === 'function') {
+        craftWin.open({
+          name: 'permissions',
+          title: 'Remote Desk Permissions',
+          url: url.toString(),
+          width: 390,
+          height: 540,
+          minWidth: 360,
+          minHeight: 480,
+          alwaysOnTop: true,
+          resizable: false,
+          minimizable: false,
+          titlebarHidden: true,
+          webWindowMaterial: true,
+          chromeControls: false,
+          persistentStorage: true,
+        }).catch(() => {
+          window.open(url.toString(), 'remote-desk-permissions', 'width=390,height=540,resizable=no')
+        })
+        return
+      }
+      window.open(url.toString(), 'remote-desk-permissions', 'width=390,height=540,resizable=no')
+    }
+
+    async function refreshNotificationStatus(): Promise<void> {
+      const g = globalThis as unknown as CraftGlobal
+      try {
+        if (typeof g.craft?.notifications?.getPermissionStatus === 'function') {
+          const s = String(await g.craft.notifications.getPermissionStatus() || '').toLowerCase()
+          notifGranted.set(s === 'granted' || s === 'authorized' || s === 'provisional')
+          return
+        }
+      }
+      catch {}
+      if (g.Notification)
+        notifGranted.set(g.Notification.permission === 'granted')
+    }
+
+    async function requestOrOpenNotifications(): Promise<void> {
+      const g = globalThis as unknown as CraftGlobal
+      if (!notifGranted()) {
+        try {
+          if (typeof g.craft?.notifications?.requestPermission === 'function') {
+            const granted = await g.craft.notifications.requestPermission()
+            await refreshNotificationStatus()
+            if (granted) {
+              showToast('System notifications enabled')
+              return
+            }
+          }
+          else if (typeof g.Notification?.requestPermission === 'function') {
+            const res = await g.Notification.requestPermission()
+            notifGranted.set(res === 'granted')
+            if (res === 'granted') {
+              showToast('System notifications enabled')
+              return
+            }
+          }
+        }
+        catch {}
+      }
+      await openPermission('notifications')
+    }
+
+    async function openPermission(kind: 'screen-recording' | 'accessibility' | 'notifications'): Promise<void> {
+      openPermissionHelper(kind)
       try {
         const res = await apiPost('/api/desk/permissions/open', { kind })
         if (res.success === false) {
           showToast(res.error || 'Could not open System Settings')
           return
         }
-        showToast('Opened System Settings')
+        showToast(kind === 'notifications' ? 'Opened Notification Settings' : 'Opened System Settings + Drag Helper')
       }
       catch {
         showToast('Could not reach Remote Desk agent')
@@ -520,6 +607,7 @@
 
     useEventListener('focus', () => {
       void refreshDesk()
+      void refreshNotificationStatus()
     }, { target: window })
 
     onMount(() => {
@@ -532,6 +620,7 @@
         }, 0)
       }
       void refreshDesk()
+      void refreshNotificationStatus()
       void refreshUpdateStatus()
       const timer = setInterval(() => {
         const st = updateStatus()?.state

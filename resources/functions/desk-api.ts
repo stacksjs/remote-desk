@@ -166,6 +166,8 @@ export type DeskInputEvent =
   | { kind: 'key', key: string, code?: string, action: 'down' | 'up' | 'press', modifiers?: DeskKeyModifiers }
   | { kind: 'text', text: string }
 
+export type NotificationPermissionStatus = 'granted' | 'denied' | 'notDetermined' | 'unknown'
+
 export interface DeskApiResponse {
   success?: boolean
   error?: string
@@ -180,6 +182,11 @@ export interface DeskApiResponse {
   relayUrl?: string
   svg?: string
   link?: PendingDeepLink | null
+  appPath?: string | null
+  appExists?: boolean
+  appName?: string
+  bundleId?: string
+  permissions?: DeskSystemPermissions
   state?: string
   currentVersion?: string
   version?: string
@@ -244,6 +251,9 @@ export interface RemoteDeskStore {
   deskAccessMode: ReadonlySignal<DeskAccessMode>
   deskHasPin: ReadonlySignal<boolean>
   deskPermissions: ReadonlySignal<DeskSystemPermissions>
+  notificationStatus: WritableSignal<NotificationPermissionStatus>
+  permissionsPromptDismissed: WritableSignal<boolean>
+  needsSystemSetup: ReadonlySignal<boolean>
   deskDefaultQuality: ReadonlySignal<DeskQuality>
   deskActiveDisplay: ReadonlySignal<number>
   deskDisplays: ReadonlySignal<DeskDisplayInfo[]>
@@ -283,7 +293,10 @@ export interface RemoteDeskStore {
   toggleLocalRelay: () => Promise<void>
   toggleRelayBindLan: () => Promise<void>
   copyDeskId: () => Promise<void>
-  openDeskPermission: (kind: 'screen-recording' | 'accessibility') => Promise<void>
+  openDeskPermission: (kind: 'screen-recording' | 'accessibility' | 'notifications') => Promise<void>
+  openPermissionHelper: (focus?: 'notifications' | 'screen-recording' | 'accessibility') => void
+  requestSystemNotifications: () => Promise<void>
+  dismissPermissionsPrompt: () => void
   respondIncoming: (accept: boolean, viewOnly: boolean) => Promise<void>
   connectToDesk: (relayOverride?: string) => Promise<void>
   quickConnectAddress: (entry: { id: string, alias?: string, relayUrl?: string }) => Promise<void>

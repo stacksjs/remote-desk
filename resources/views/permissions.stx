@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Remote Desk — Permissions Helper</title>
+  <link rel="icon" type="image/png" href="/api/desk/app-icon" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    :root {
+      --bg: #f3f5f8;
+      --surface: rgba(255, 255, 255, 0.86);
+      --surface-strong: rgba(255, 255, 255, 0.96);
+      --border: rgba(15, 23, 42, 0.11);
+      --text: #0f172a;
+      --muted: #526071;
+      --accent: #0f766e;
+      --accent-soft: rgba(15, 118, 110, 0.12);
+      --ok: #059669;
+      --ok-soft: rgba(5, 150, 105, 0.13);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.14);
+      --drag-ring: rgba(15, 118, 110, 0.35);
+    }
+    html.dark {
+      --bg: #0f141b;
+      --surface: rgba(24, 31, 41, 0.82);
+      --surface-strong: rgba(30, 39, 51, 0.94);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #2dd4bf;
+      --accent-soft: rgba(45, 212, 191, 0.14);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.16);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.16);
+      --drag-ring: rgba(45, 212, 191, 0.42);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .titlebar {
+      height: 36px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      cursor: default;
+    }
+    .titlebar-label {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--muted);
+    }
+
+    .helper-shell {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .drag-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      padding: 16px 14px 14px;
+      border-radius: 16px;
+      border: 1px dashed var(--drag-ring);
+      background: var(--surface-strong);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .drag-card.is-dragging {
+      transform: scale(0.985);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .icon-grab {
+      position: relative;
+      width: 84px;
+      height: 84px;
+      border-radius: 20px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      cursor: grab;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.18s ease;
+    }
+    .icon-grab:hover {
+      transform: translateY(-2px) scale(1.03);
+      filter: drop-shadow(0 12px 20px rgba(15, 118, 110, 0.34));
+    }
+    .icon-grab:active {
+      cursor: grabbing;
+      transform: scale(0.96);
+    }
+    .icon-grab img {
+      width: 84px;
+      height: 84px;
+      border-radius: 20px;
+      display: block;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      pointer-events: none;
+    }
+    .drag-badge {
+      position: absolute;
+      right: -6px;
+      bottom: -5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+      pointer-events: none;
+    }
+    html.dark .drag-badge {
+      color: #052e2b;
+    }
+
+    .drag-title {
+      margin: 2px 0 0;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+    .drag-sub {
+      margin: 0;
+      font-size: 11.5px;
+      line-height: 1.42;
+      color: var(--muted);
+      max-width: 310px;
+    }
+    .drag-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .path-pill {
+      font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+      font-size: 10.5px;
+      color: var(--muted);
+      padding: 3px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      max-width: 230px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .perm-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .perm-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--surface-strong);
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+    .perm-row.is-focused {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .perm-row.is-granted {
+      border-color: color-mix(in srgb, var(--ok) 38%, transparent);
+    }
+
+    .perm-dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      flex: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+    .perm-row.is-granted .perm-dot {
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+
+    .perm-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .perm-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .perm-status {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--warn-soft);
+      color: var(--warn);
+    }
+    .perm-row.is-granted .perm-status {
+      background: var(--ok-soft);
+      color: var(--ok);
+    }
+    .perm-desc {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+
+    .perm-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex: none;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+    }
+    .btn:hover {
+      border-color: var(--accent);
+    }
+    .btn:active {
+      transform: scale(0.97);
+    }
+    .btn-primary {
+      border-color: transparent;
+      background: var(--accent);
+      color: #ffffff;
+    }
+    html.dark .btn-primary {
+      color: #042f2e;
+    }
+    .btn-sm {
+      padding: 3px 8px;
+      font-size: 10.5px;
+    }
+
+    .done-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--ok-soft);
+      border: 1px solid color-mix(in srgb, var(--ok) 40%, transparent);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ok);
+    }
+
+    .status-foot {
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      min-height: 15px;
+    }
+  </style>
+</head>
+<body>
+  <script client>
+    import { apiGet, apiPost } from '../functions/desk-api'
+
+    interface CraftHelperGlobal {
+      craft?: {
+        window?: {
+          startDrag?: () => void
+          close?: () => void
+        }
+        dragOut?: {
+          start?: (paths: string[], opts?: { x?: number, y?: number, event?: Event }) => Promise<void>
+        }
+        notifications?: {
+          getPermissionStatus?: () => Promise<string>
+          requestPermission?: () => Promise<boolean>
+          show?: (opts: { title: string, body?: string }) => Promise<void>
+        }
+      }
+      Notification?: {
+        permission?: string
+        requestPermission?: () => Promise<string>
+      }
+    }
+
+    type FocusKind = 'notifications' | 'screen-recording' | 'accessibility' | ''
+    type NotifStatus = 'granted' | 'denied' | 'notDetermined' | 'unknown'
+
+    const APPEARANCE_KEY = 'remote-desk-appearance'
+    const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
+    const rawFocus = params.get('focus') || ''
+    const initialFocus: FocusKind = rawFocus === 'notifications' || rawFocus === 'screen-recording' || rawFocus === 'accessibility'
+      ? rawFocus
+      : ''
+
+    const focusedKind = state<FocusKind>(initialFocus)
+    const appPath = state('/Applications/Remote Desk.app')
+    const appExists = state(false)
+    const screenRecording = state(false)
+    const accessibility = state(false)
+    const notifStatus = state<NotifStatus>('unknown')
+    const isDragging = state(false)
+    const statusNote = state('')
+
+    let pointerStart: { x: number, y: number } | null = null
+    let pointerDragged = false
+
+    const allReady = derived(() =>
+      screenRecording() && accessibility() && notifStatus() === 'granted',
+    )
+
+    function applyAppearanceFromStorage(): void {
+      let stored = 'system'
+      try {
+        const raw = JSON.parse(localStorage.getItem(APPEARANCE_KEY) || '{}') as { colorMode?: string }
+        if (raw.colorMode === 'light' || raw.colorMode === 'dark')
+          stored = raw.colorMode
+      }
+      catch {}
+      const prefersDark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
+      const isDark = stored === 'dark' || (stored === 'system' && prefersDark)
+      document.documentElement.classList.toggle('dark', isDark)
+    }
+
+    function normalizeNotifStatus(raw: unknown): NotifStatus {
+      const s = String(raw || '').toLowerCase()
+      if (s === 'granted' || s === 'authorized' || s === 'provisional' || s === 'ephemeral')
+        return 'granted'
+      if (s === 'denied')
+        return 'denied'
+      if (s === 'notdetermined' || s === 'default' || s === 'prompt')
+        return 'notDetermined'
+      return 'unknown'
+    }
+
+    async function refreshNotificationStatus(): Promise<void> {
+      const g = globalThis as unknown as CraftHelperGlobal
+      try {
+        if (typeof g.craft?.notifications?.getPermissionStatus === 'function') {
+          const status = await g.craft.notifications.getPermissionStatus()
+          notifStatus.set(normalizeNotifStatus(status))
+          return
+        }
+      }
+      catch {}
+      if (g.Notification && typeof g.Notification.permission === 'string')
+        notifStatus.set(normalizeNotifStatus(g.Notification.permission))
+    }
+
+    async function refreshAppPermissions(): Promise<void> {
+      try {
+        const res = await apiGet('/api/desk/permissions/app-info')
+        if (typeof res.appPath === 'string' && res.appPath)
+          appPath.set(res.appPath)
+        if (typeof res.appExists === 'boolean')
+          appExists.set(res.appExists)
+        if (res.permissions) {
+          screenRecording.set(Boolean(res.permissions.screenRecording))
+          accessibility.set(Boolean(res.permissions.accessibility))
+        }
+      }
+      catch {}
+      await refreshNotificationStatus()
+    }
+
+    function notifyMainWindow(): void {
+      if (typeof BroadcastChannel !== 'function')
+        return
+      try {
+        const ch = new BroadcastChannel('remote-desk-settings')
+        ch.postMessage({ type: 'permissions-updated' })
+        ch.close()
+      }
+      catch {}
+    }
+
+    async function requestNotifications(): Promise<void> {
+      focusedKind.set('notifications')
+      const g = globalThis as unknown as CraftHelperGlobal
+      try {
+        if (typeof g.craft?.notifications?.requestPermission === 'function') {
+          const granted = await g.craft.notifications.requestPermission()
+          await refreshNotificationStatus()
+          notifyMainWindow()
+          if (granted) {
+            statusNote.set('System notifications enabled.')
+            try {
+              await g.craft.notifications.show?.({
+                title: 'Remote Desk Notifications Ready',
+                body: 'You will be alerted whenever a device requests access to this Mac.',
+              })
+            }
+            catch {}
+            return
+          }
+          // Already denied on macOS — open System Settings directly in one click.
+          await openSettingsPane('notifications')
+          return
+        }
+        if (typeof g.Notification?.requestPermission === 'function') {
+          const result = await g.Notification.requestPermission()
+          notifStatus.set(normalizeNotifStatus(result))
+          notifyMainWindow()
+          if (result === 'granted') {
+            statusNote.set('System notifications enabled.')
+            return
+          }
+        }
+      }
+      catch {}
+      await openSettingsPane('notifications')
+    }
+
+    async function openSettingsPane(kind: 'notifications' | 'screen-recording' | 'accessibility'): Promise<void> {
+      focusedKind.set(kind)
+      try {
+        const res = await apiPost('/api/desk/permissions/open', { kind })
+        if (res.success === false) {
+          statusNote.set(res.error || 'Could not open System Settings.')
+          return
+        }
+        if (kind === 'notifications')
+          statusNote.set('Opened System Settings → Notifications for Remote Desk.')
+        else if (kind === 'screen-recording')
+          statusNote.set('Opened Screen Recording. Drag the Remote Desk icon above into the list.')
+        else
+          statusNote.set('Opened Accessibility. Drag the Remote Desk icon above into the list.')
+      }
+      catch {
+        statusNote.set('Could not reach Remote Desk agent.')
+      }
+    }
+
+    async function revealInFinder(): Promise<void> {
+      try {
+        const res = await apiPost('/api/desk/permissions/reveal-app', {})
+        if (res.success === false) {
+          statusNote.set(res.error || 'Install Remote Desk.app in /Applications first.')
+          return
+        }
+        statusNote.set('Revealed Remote Desk.app in Finder.')
+      }
+      catch {
+        statusNote.set('Could not open Finder.')
+      }
+    }
+
+    function triggerNativeDrag(event: Event): void {
+      const targetPath = appPath()
+      const dragOut = (globalThis as unknown as CraftHelperGlobal).craft?.dragOut?.start
+      if (!appExists() || !targetPath) {
+        statusNote.set('Run from Remote Desk.app (or install in /Applications) to drag directly.')
+        return
+      }
+      if (typeof dragOut === 'function') {
+        isDragging.set(true)
+        statusNote.set('Drop Remote Desk onto System Settings → Privacy & Security.')
+        void dragOut([targetPath], { event }).catch(() => {
+          statusNote.set('Drag cancelled — or click Reveal in Finder.')
+        }).finally(() => {
+          setTimeout(() => { isDragging.set(false) }, 350)
+        })
+      }
+      else {
+        void revealInFinder()
+      }
+    }
+
+    function onIconDragStart(event: DragEvent): void {
+      const dragOut = (globalThis as unknown as CraftHelperGlobal).craft?.dragOut?.start
+      if (typeof dragOut === 'function' && appExists()) {
+        event.preventDefault()
+        triggerNativeDrag(event)
+        return
+      }
+      if (event.dataTransfer && appPath()) {
+        try {
+          event.dataTransfer.effectAllowed = 'copy'
+          event.dataTransfer.setData('text/uri-list', `file://${encodeURI(appPath())}`)
+          event.dataTransfer.setData('text/plain', appPath())
+        }
+        catch {}
+      }
+    }
+
+    function onIconMouseDown(event: MouseEvent): void {
+      if (event.button !== 0)
+        return
+      pointerStart = { x: event.clientX, y: event.clientY }
+      pointerDragged = false
+    }
+
+    function onIconMouseMove(event: MouseEvent): void {
+      if (!pointerStart || pointerDragged || (event.buttons & 1) === 0)
+        return
+      const dx = event.clientX - pointerStart.x
+      const dy = event.clientY - pointerStart.y
+      if (Math.hypot(dx, dy) < 5)
+        return
+      pointerDragged = true
+      pointerStart = null
+      triggerNativeDrag(event)
+    }
+
+    function onIconMouseUp(): void {
+      pointerStart = null
+      pointerDragged = false
+    }
+
+    function closeHelper(): void {
+      notifyMainWindow()
+      const closeFn = (globalThis as unknown as CraftHelperGlobal).craft?.window?.close
+      if (typeof closeFn === 'function')
+        closeFn()
+      else
+        window.close()
+    }
+
+    useEventListener('mousedown', (event: MouseEvent) => {
+      if (event.button !== 0)
+        return
+      const drag = (globalThis as unknown as CraftHelperGlobal).craft?.window?.startDrag
+      if (typeof drag !== 'function')
+        return
+      const target = event.target
+      if (!(target instanceof Element))
+        return
+      if (target.closest('.titlebar'))
+        drag()
+    }, { target: document })
+
+    useEventListener('mouseup', onIconMouseUp, { target: window })
+    useEventListener('focus', () => { void refreshAppPermissions() }, { target: window })
+
+    onMount(() => {
+      applyAppearanceFromStorage()
+      void refreshAppPermissions()
+      const timer = setInterval(() => {
+        if (!document.hidden)
+          void refreshAppPermissions()
+      }, 1500)
+
+      let appearanceChannel: BroadcastChannel | null = null
+      if (typeof BroadcastChannel === 'function') {
+        try {
+          appearanceChannel = new BroadcastChannel(APPEARANCE_KEY)
+          appearanceChannel.onmessage = () => applyAppearanceFromStorage()
+        }
+        catch {}
+      }
+
+      return () => {
+        clearInterval(timer)
+        appearanceChannel?.close()
+      }
+    })
+  </script>
+
+  <header class="titlebar">
+    <span class="titlebar-label">Remote Desk Permissions</span>
+  </header>
+
+  <main class="helper-shell">
+    <section class="drag-card" :class="isDragging() ? 'is-dragging' : ''">
+      <div
+        class="icon-grab"
+        role="button"
+        tabindex="0"
+        draggable="true"
+        aria-label="Drag Remote Desk.app into macOS System Settings"
+        title="Drag this icon directly into macOS System Settings"
+        @dragstart="onIconDragStart($event)"
+        @mousedown="onIconMouseDown($event)"
+        @mousemove="onIconMouseMove($event)"
+      >
+        <img src="/api/desk/app-icon" alt="Remote Desk App Icon" draggable="false" />
+        <span class="drag-badge">Drag me</span>
+      </div>
+      <h1 class="drag-title">Drag Remote Desk into System Settings</h1>
+      <p class="drag-sub">
+        Open a System Settings pane below, then drag this Remote Desk icon straight into the privacy list to approve it.
+      </p>
+      <div class="drag-meta">
+        <span class="path-pill" :title="appPath()" :text="appPath()"></span>
+        <button type="button" class="btn btn-sm" @click="revealInFinder()">Reveal in Finder</button>
+      </div>
+    </section>
+
+    <div class="done-banner" :show="allReady()">
+      <span>All permissions granted — this Mac is ready for remote control.</span>
+      <button type="button" class="btn btn-primary btn-sm" @click="closeHelper()">Done</button>
+    </div>
+
+    <section class="perm-list" aria-label="macOS permissions checklist">
+      <div
+        class="perm-row"
+        :class="(notifStatus() === 'granted' ? 'is-granted ' : '') + (focusedKind() === 'notifications' ? 'is-focused' : '')"
+      >
+        <span class="perm-dot" :text="notifStatus() === 'granted' ? '✓' : '1'"></span>
+        <div class="perm-info">
+          <div class="perm-name">
+            <span>System Notifications</span>
+            <span class="perm-status" :text="notifStatus() === 'granted' ? 'Allowed' : notifStatus() === 'denied' ? 'Denied' : 'Action needed'"></span>
+          </div>
+          <span class="perm-desc">Alerts you immediately when a phone or Mac requests access.</span>
+        </div>
+        <div class="perm-actions">
+          <button
+            type="button"
+            class="btn btn-primary"
+            :show="notifStatus() !== 'granted' && notifStatus() !== 'denied'"
+            @click="requestNotifications()"
+          >Allow</button>
+          <button type="button" class="btn" @click="openSettingsPane('notifications')">Settings</button>
+        </div>
+      </div>
+
+      <div
+        class="perm-row"
+        :class="(screenRecording() ? 'is-granted ' : '') + (focusedKind() === 'screen-recording' ? 'is-focused' : '')"
+      >
+        <span class="perm-dot" :text="screenRecording() ? '✓' : '2'"></span>
+        <div class="perm-info">
+          <div class="perm-name">
+            <span>Screen Recording</span>
+            <span class="perm-status" :text="screenRecording() ? 'Granted' : 'Required'"></span>
+          </div>
+          <span class="perm-desc">Streams your Mac's display to approved remote devices.</span>
+        </div>
+        <div class="perm-actions">
+          <button
+            type="button"
+            class="btn"
+            :class="screenRecording() ? '' : 'btn-primary'"
+            @click="openSettingsPane('screen-recording')"
+            :text="screenRecording() ? 'Open' : 'Open Settings'"
+          ></button>
+        </div>
+      </div>
+
+      <div
+        class="perm-row"
+        :class="(accessibility() ? 'is-granted ' : '') + (focusedKind() === 'accessibility' ? 'is-focused' : '')"
+      >
+        <span class="perm-dot" :text="accessibility() ? '✓' : '3'"></span>
+        <div class="perm-info">
+          <div class="perm-name">
+            <span>Accessibility</span>
+            <span class="perm-status" :text="accessibility() ? 'Granted' : 'Required'"></span>
+          </div>
+          <span class="perm-desc">Allows your phone to move the cursor and type on this Mac.</span>
+        </div>
+        <div class="perm-actions">
+          <button
+            type="button"
+            class="btn"
+            :class="accessibility() ? '' : 'btn-primary'"
+            @click="openSettingsPane('accessibility')"
+            :text="accessibility() ? 'Open' : 'Open Settings'"
+          ></button>
+        </div>
+      </div>
+    </section>
+
+    <div class="status-foot" :text="statusNote()"></div>
+  </main>
+</body>
+</html>

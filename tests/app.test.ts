@@ -60,5 +60,31 @@ describe('Remote Desk Stacks app', () => {
     expect(settingsHtml).toContain('Software Update')
     expect(settingsHtml).toContain('Check Now')
     expect(settingsHtml).toContain('mac-switch')
+    expect(settingsHtml).toContain('System Notifications')
+    expect(settingsHtml).toContain('Drag-to-Approve Helper')
+
+    const permissionsHtml = await renderTemplate(path.join(root, 'resources/views/permissions.stx'), {
+      injectCSS: true,
+      processClientScripts: true,
+      options: { ...cfg, componentsDir: path.join(root, 'resources/components') },
+    })
+    expect(permissionsHtml).toContain('/api/desk/app-icon')
+    expect(permissionsHtml).toContain('Drag Remote Desk into System Settings')
+    expect(permissionsHtml).toContain('System Notifications')
+    expect(permissionsHtml).toContain('Screen Recording')
+    expect(permissionsHtml).toContain('Accessibility')
+    expect(permissionsHtml).toContain('Reveal in Finder')
+
+    const permSetupMatch = permissionsHtml.match(/<script data-stx-scoped data-stx-page-setup>([\s\S]*?)<\/script>/)
+    expect(permSetupMatch).toBeTruthy()
+    expect(() => new Function(permSetupMatch![1]!)).not.toThrow()
+
+    const { readAppIconAsset, resolveAppBundleInfo } = await import('../app/Support/desk-service')
+    const bundleInfo = resolveAppBundleInfo()
+    expect(bundleInfo.bundleId).toBe('com.stacksjs.remote-desk')
+    expect(bundleInfo.appName).toBe('Remote Desk')
+    const icon = readAppIconAsset()
+    expect(icon.contentType).toContain('image/')
+    expect(typeof icon.body === 'string' ? icon.body.length : icon.body.byteLength).toBeGreaterThan(100)
   })
 })

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import process from 'node:process'
@@ -329,6 +330,146 @@ export function createDeskEventStream(request: Request): Response {
       'x-accel-buffering': 'no',
     },
   })
+}
+
+export type MacPermissionKind = 'screen-recording' | 'accessibility' | 'notifications'
+
+export interface AppBundleInfo {
+  supported: boolean
+  appPath: string | null
+  appExists: boolean
+  appName: string
+  bundleId: string
+}
+
+const DESK_BUNDLE_ID = 'com.stacksjs.remote-desk'
+const DESK_APP_NAME = 'Remote Desk'
+
+function findEnclosingAppBundle(candidatePath: string): string | null {
+  let dir = path.resolve(candidatePath)
+  for (let depth = 0; depth < 8; depth += 1) {
+    if (dir.endsWith('.app') && existsSync(dir))
+      return dir
+    const parent = path.dirname(dir)
+    if (parent === dir)
+      break
+    dir = parent
+  }
+  return null
+}
+
+export function resolveAppBundleInfo(): AppBundleInfo {
+  const supported = process.platform === 'darwin'
+  if (!supported) {
+    return {
+      supported: false,
+      appPath: null,
+      appExists: false,
+      appName: DESK_APP_NAME,
+      bundleId: DESK_BUNDLE_ID,
+    }
+  }
+
+  const fromExec = findEnclosingAppBundle(process.execPath)
+  if (fromExec) {
+    return {
+      supported: true,
+      appPath: fromExec,
+      appExists: true,
+      appName: path.basename(fromExec, '.app') || DESK_APP_NAME,
+      bundleId: DESK_BUNDLE_ID,
+    }
+  }
+
+  const candidates = [
+    (process.env.REMOTE_DESK_APP_PATH || '').trim(),
+    '/Applications/Remote Desk.app',
+    path.join(os.homedir(), 'Applications', 'Remote Desk.app'),
+    path.resolve(process.cwd(), 'storage/framework/desktop/webview/darwin-arm64/Remote Desk.app'),
+  ].filter(Boolean)
+
+  for (const candidate of candidates) {
+    if (candidate.endsWith('.app') && existsSync(candidate)) {
+      return {
+        supported: true,
+        appPath: candidate,
+        appExists: true,
+        appName: path.basename(candidate, '.app') || DESK_APP_NAME,
+        bundleId: DESK_BUNDLE_ID,
+      }
+    }
+  }
+
+  return {
+    supported: true,
+    appPath: '/Applications/Remote Desk.app',
+    appExists: false,
+    appName: DESK_APP_NAME,
+    bundleId: DESK_BUNDLE_ID,
+  }
+}
+
+export function openMacPermissionSettings(kind: MacPermissionKind): boolean {
+  if (kind === 'screen-recording' || kind === 'accessibility')
+    return getDeskManager().openPermission(kind)
+
+  if (process.platform !== 'darwin')
+    return false
+
+  const deepUrl = `x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=${DESK_BUNDLE_ID}`
+  const primary = Bun.spawnSync(['open', deepUrl], { stdout: 'ignore', stderr: 'ignore' })
+  if (primary.exitCode === 0)
+    return true
+  const fallback = Bun.spawnSync(['open', 'x-apple.systempreferences:com.apple.Notifications-Settings.extension'], { stdout: 'ignore', stderr: 'ignore' })
+  return fallback.exitCode === 0
+}
+
+export function revealAppInFinder(): { success: boolean, appPath: string | null, error?: string } {
+  const info = resolveAppBundleInfo()
+  if (!info.supported)
+    return { success: false, appPath: null, error: 'Finder reveal is only available on macOS.' }
+  if (!info.appPath || !info.appExists)
+    return { success: false, appPath: info.appPath, error: 'Remote Desk.app is not installed in /Applications yet.' }
+  const res = Bun.spawnSync(['open', '-R', info.appPath], { stdout: 'ignore', stderr: 'ignore' })
+  return res.exitCode === 0
+    ? { success: true, appPath: info.appPath }
+    : { success: false, appPath: info.appPath, error: 'Could not open Finder.' }
+}
+
+const FALLBACK_APP_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00b4a6"/>
+      <stop offset="100%" stop-color="#065a52"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="115" fill="url(#bg)"/>
+  <rect x="92" y="108" width="328" height="218" rx="34" fill="#045952" stroke="#ffffff" stroke-width="26"/>
+  <rect x="226" y="328" width="60" height="44" fill="#ffffff"/>
+  <rect x="164" y="366" width="184" height="28" rx="14" fill="#ffffff"/>
+  <path d="M228 168 L228 280 L258 254 L282 292 L302 280 L278 242 L314 238 Z" fill="#7ff0e4"/>
+</svg>`
+
+export function readAppIconAsset(): { body: Uint8Array<ArrayBuffer> | string, contentType: string } {
+  const info = resolveAppBundleInfo()
+  const candidates = [
+    path.resolve(process.cwd(), 'resources/assets/images/app-icon.png'),
+    path.resolve(process.cwd(), 'public/images/app-icon.png'),
+    info.appPath ? path.join(info.appPath, 'Contents/Resources/app-icon.png') : '',
+  ].filter(Boolean)
+
+  for (const file of candidates) {
+    try {
+      if (existsSync(file)) {
+        const raw = readFileSync(file)
+        const bytes = new Uint8Array(raw.byteLength)
+        bytes.set(raw)
+        return { body: bytes, contentType: 'image/png' }
+      }
+    }
+    catch {}
+  }
+  return { body: FALLBACK_APP_ICON_SVG, contentType: 'image/svg+xml; charset=utf-8' }
 }
 
 function registerShutdown(): void {

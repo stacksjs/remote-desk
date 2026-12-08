@@ -5,6 +5,31 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
 </script>
 
 <div class="hub" data-tone="desk" :show="desk.activeTab() === 'desk'">
+  <section class="glass-banner" role="region" aria-label="macOS permissions setup" :show="desk.needsSystemSetup() && !desk.permissionsPromptDismissed() && !desk.deskOutgoingActive()">
+    <span class="glass-banner-tile" aria-hidden="true">
+      <span class="i-f7-bell-badge-fill"></span>
+    </span>
+    <div class="glass-banner-text">
+      <strong>Finish macOS setup for Notifications &amp; Remote Control</strong>
+      <span :text="(desk.notificationStatus() !== 'granted' ? 'Enable system notifications for incoming requests' : 'Grant Screen Recording & Accessibility') + ' — open System Settings and drag the Remote Desk icon into the list.'"></span>
+    </div>
+    <div class="glass-banner-actions">
+      <button
+        type="button"
+        class="glass-pill-white"
+        :show="desk.notificationStatus() !== 'granted'"
+        @click="desk.requestSystemNotifications()"
+      >Allow Notifications</button>
+      <button
+        type="button"
+        class="glass-pill-white"
+        :show="!desk.deskPermissions().screenRecording || !desk.deskPermissions().accessibility"
+        @click="desk.openDeskPermission(!desk.deskPermissions().screenRecording ? 'screen-recording' : 'accessibility')"
+      >Open Settings &amp; Drag Icon</button>
+      <button type="button" class="glass-pill-muted" @click="desk.dismissPermissionsPrompt()">Later</button>
+    </div>
+  </section>
+
   <section class="glass-banner" role="alert" :show="Boolean(desk.deskPendingIncoming())">
     <span class="glass-banner-tile" aria-hidden="true">
       <span class="i-f7-hand-raised-fill"></span>
@@ -244,15 +269,28 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
           <span class="hub-feature-chevron i-f7-chevron-right" aria-hidden="true"></span>
         </button>
 
+        <button type="button" class="hub-feature" @click="desk.notificationStatus() === 'granted' ? desk.openDeskPermission('notifications') : desk.requestSystemNotifications()">
+          <span class="hub-feature-icon" aria-hidden="true"><span class="i-f7-bell-badge-fill"></span></span>
+          <span class="hub-feature-text">
+            <span class="hub-feature-name">System Notifications</span>
+            <span class="hub-feature-desc">Instant macOS alerts when your phone or another Mac requests control.</span>
+          </span>
+          <span
+            class="hub-feature-metric"
+            :text="desk.notificationStatus() === 'granted' ? 'Allowed' : desk.notificationStatus() === 'denied' ? 'Open Settings' : 'Enable'"
+          ></span>
+          <span class="hub-feature-chevron i-f7-chevron-right" aria-hidden="true"></span>
+        </button>
+
         <button type="button" class="hub-feature" @click="desk.openDeskPermission('screen-recording')">
           <span class="hub-feature-icon" aria-hidden="true"><span class="i-f7-eye-fill"></span></span>
           <span class="hub-feature-text">
             <span class="hub-feature-name">Screen Recording permission</span>
-            <span class="hub-feature-desc">Required by macOS to stream this display to an approved peer.</span>
+            <span class="hub-feature-desc">One-click System Settings + draggable Remote Desk icon helper.</span>
           </span>
           <span
             class="hub-feature-metric"
-            :text="desk.deskPermissions().screenRecording ? 'Granted' : 'Open Settings'"
+            :text="desk.deskPermissions().screenRecording ? 'Granted' : 'Open & Drag'"
           ></span>
           <span class="hub-feature-chevron i-f7-chevron-right" aria-hidden="true"></span>
         </button>
@@ -265,7 +303,7 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
           </span>
           <span
             class="hub-feature-metric"
-            :text="desk.deskPermissions().accessibility ? 'Granted' : 'Open Settings'"
+            :text="desk.deskPermissions().accessibility ? 'Granted' : 'Open & Drag'"
           ></span>
           <span class="hub-feature-chevron i-f7-chevron-right" aria-hidden="true"></span>
         </button>
