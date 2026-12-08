@@ -72,13 +72,19 @@
       <header class="hub-panel-head">
         <h2 class="hub-panel-title">Relay &amp; Mobile Invite</h2>
         <div class="hub-panel-actions">
+          <button type="button" class="hub-panel-link" @click="togglePairingQr()" :text="showPairingQr() ? 'Hide QR' : 'Pair QR'"></button>
           <button type="button" class="hub-panel-link" @click="copyInviteLink()">Invite Link</button>
           <button type="button" class="hub-panel-link" @click="copyRelayUrl()">Copy Relay</button>
         </div>
       </header>
 
       <div class="hub-panel-body">
-        <div class="hub-stats-row">
+        <div class="pairing-box" :show="showPairingQr() && Boolean(pairingQrSvg())">
+          <div class="pairing-qr" aria-label="Mobile pairing QR code" :html="pairingQrSvg()"></div>
+          <p class="hub-panel-note">Scan from Remote Desk on iPhone or Android to prefill this Mac's Desk ID and relay.</p>
+        </div>
+
+        <div class="hub-stats-row" :show="!showPairingQr()">
           <div class="hub-stat">
             <span class="hub-stat-value" :text="localRelay().running ? 'Running' : 'Standby'"></span>
             <span class="hub-stat-label">Local relay</span>
@@ -97,7 +103,7 @@
           <input
             type="text"
             class="glass-input mono-num"
-            placeholder="ws://127.0.0.1:4443/desk/ws"
+            placeholder="wss://relay.desk.localtunnel.dev/desk/ws"
             :value="deskRelayInput()"
             @input="deskRelayInput.set($event.target.value)"
           />

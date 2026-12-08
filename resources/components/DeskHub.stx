@@ -1,5 +1,5 @@
 <div class="hub" data-tone="desk" :show="activeTab() === 'desk'">
-  <section class="glass-banner" :show="Boolean(deskPendingIncoming())">
+  <section class="glass-banner" role="alert" :show="Boolean(deskPendingIncoming())">
     <span class="glass-banner-tile" aria-hidden="true">
       <span class="i-f7-hand-raised-fill"></span>
     </span>
@@ -25,10 +25,34 @@
       </div>
       <div class="desk-viewer-controls">
         <div class="seg-group" role="group" aria-label="Stream quality">
-          <button type="button" class="seg-btn" :class="deskSessionQuality() === 'lossless' ? 'is-on' : ''" @click="setDeskQuality('lossless')">Lossless</button>
-          <button type="button" class="seg-btn" :class="deskSessionQuality() === 'high' ? 'is-on' : ''" @click="setDeskQuality('high')">High</button>
-          <button type="button" class="seg-btn" :class="deskSessionQuality() === 'balanced' ? 'is-on' : ''" @click="setDeskQuality('balanced')">Balanced</button>
-          <button type="button" class="seg-btn" :class="deskSessionQuality() === 'low' ? 'is-on' : ''" @click="setDeskQuality('low')">Low</button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="deskSessionQuality() === 'lossless' ? 'is-on' : ''"
+            :aria-pressed="deskSessionQuality() === 'lossless' ? 'true' : 'false'"
+            @click="setDeskQuality('lossless')"
+          >Lossless</button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="deskSessionQuality() === 'high' ? 'is-on' : ''"
+            :aria-pressed="deskSessionQuality() === 'high' ? 'true' : 'false'"
+            @click="setDeskQuality('high')"
+          >High</button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="deskSessionQuality() === 'balanced' ? 'is-on' : ''"
+            :aria-pressed="deskSessionQuality() === 'balanced' ? 'true' : 'false'"
+            @click="setDeskQuality('balanced')"
+          >Balanced</button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="deskSessionQuality() === 'low' ? 'is-on' : ''"
+            :aria-pressed="deskSessionQuality() === 'low' ? 'true' : 'false'"
+            @click="setDeskQuality('low')"
+          >Low</button>
         </div>
         <button type="button" class="glass-btn-sm" @click="toggleViewerFit()" title="Toggle Fit / 1:1 scaling">
           <span :text="viewerFitMode() === 'fit' ? 'Fit' : '1:1'"></span>
@@ -37,12 +61,12 @@
           <span class="i-f7-doc-on-doc" aria-hidden="true"></span>
           <span>Clipboard</span>
         </button>
-        <label class="glass-btn-sm" title="Send a file to remote Downloads">
+        <button type="button" class="glass-btn-sm" @click="triggerDeskFilePicker()" title="Send a file to remote Downloads (max 20 MB)">
           <span class="i-f7-square-arrow-up" aria-hidden="true"></span>
           <span>Send File</span>
-          <input type="file" hidden @change="uploadDeskFile($event)" />
-        </label>
-        <button type="button" class="glass-btn-sm" @click="toggleFullscreenViewer()" title="Toggle Fullscreen">
+        </button>
+        <input id="desk-file-input" type="file" hidden @change="uploadDeskFile($event)" />
+        <button type="button" class="glass-btn-sm" aria-label="Toggle Fullscreen" @click="toggleFullscreenViewer()" title="Toggle Fullscreen">
           <span class="i-f7-arrow-up-left-arrow-down-right" aria-hidden="true"></span>
         </button>
         <button type="button" class="glass-pill-danger" @click="disconnectDesk()">Disconnect</button>
@@ -51,12 +75,13 @@
 
     <div class="desk-shortcut-strip">
       <span class="desk-shortcut-label">Shortcuts</span>
-      <button type="button" class="kbd-btn" @click="sendDeskShortcut(' ', ['meta'])">⌘ Space</button>
-      <button type="button" class="kbd-btn" @click="sendDeskShortcut('Tab', ['meta'])">⌘ Tab</button>
-      <button type="button" class="kbd-btn" @click="sendDeskShortcut('c', ['meta'])">⌘ C</button>
-      <button type="button" class="kbd-btn" @click="sendDeskShortcut('v', ['meta'])">⌘ V</button>
-      <button type="button" class="kbd-btn" @click="sendDeskShortcut('Escape', [])">Esc</button>
-      <button type="button" class="kbd-btn" @click="sendDeskShortcut('Enter', [])">Return</button>
+      <button type="button" class="kbd-btn" @click="sendDeskShortcut(' ', { meta: true })">⌘ Space</button>
+      <button type="button" class="kbd-btn" @click="sendDeskShortcut('Tab', { meta: true })">⌘ Tab</button>
+      <button type="button" class="kbd-btn" @click="sendDeskShortcut('c', { meta: true })">⌘ C</button>
+      <button type="button" class="kbd-btn" @click="sendDeskShortcut('v', { meta: true })">⌘ V</button>
+      <button type="button" class="kbd-btn" @click="sendDeskShortcut('Escape', {})">Esc</button>
+      <button type="button" class="kbd-btn" @click="sendDeskShortcut('Enter', {})">Return</button>
+      <span class="desk-shortcut-hint">Click stream to type · Click outside to release keyboard</span>
     </div>
 
     <div
@@ -64,14 +89,13 @@
       class="desk-canvas-stage"
       :class="viewerFitMode() === 'actual' ? 'is-actual' : ''"
       tabindex="0"
+      aria-label="Remote desktop live viewer"
       @contextmenu.prevent
       @mousemove="onDeskMouseMove($event)"
       @mousedown="onDeskMouseDown($event)"
       @mouseup="onDeskMouseUp($event)"
-      @dblclick="onDeskDoubleClick($event)"
       @wheel="onDeskWheel($event)"
       @keydown="onDeskKeyDown($event)"
-      @keyup="onDeskKeyUp($event)"
     >
       <img
         class="desk-frame-img"
@@ -82,7 +106,7 @@
       />
       <div class="desk-canvas-empty" :show="!deskFrameUrl()">
         <span class="i-f7-desktopcomputer" aria-hidden="true"></span>
-        <span>Waiting for remote display frames...</span>
+        <span :text="deskSession()?.state === 'awaiting-approval' ? 'Waiting for host approval…' : 'Waiting for remote display frames…'"></span>
       </div>
     </div>
   </section>

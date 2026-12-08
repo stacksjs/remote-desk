@@ -1,17 +1,34 @@
 <script client>
+interface NativeIncomingRequest {
+  requestId: string
+  peerId: string
+  peerName: string
+}
+
 const deskId = state('Loading...')
 const statusLine = state('Starting Remote Desk agent...')
 const hosting = state(false)
 const busy = state(false)
 const remoteTarget = state('')
 const connectStatus = state('')
+const incomingRequest = state<NativeIncomingRequest | null>(null)
 
-async function refresh() {
+async function refresh(): Promise<void> {
   try {
     const res = await fetch('/api/desktop/status')
-    const data = await res.json()
+    if (!res.ok) {
+      statusLine.set(`Local agent error (${res.status})`)
+      return
+    }
+    const data = await res.json() as {
+      deskId?: string
+      alias?: string
+      hosting?: boolean
+      incomingRequest?: NativeIncomingRequest | null
+    }
     deskId.set(data.deskId || '--- --- ---')
     hosting.set(Boolean(data.hosting))
+    incomingRequest.set(data.incomingRequest ?? null)
     statusLine.set(
       data.hosting
         ? `Sharing ${data.alias || 'this Mac'} on your relay`
@@ -23,31 +40,64 @@ async function refresh() {
   }
 }
 
-async function toggleShare() {
-  if (busy()) return
+async function toggleShare(): Promise<void> {
+  if (busy())
+    return
   busy.set(true)
   try {
-    await fetch(hosting() ? '/api/desk/host/stop' : '/api/desk/host/start', {
+    const res = await fetch(hosting() ? '/api/desk/host/stop' : '/api/desk/host/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     })
+    const data = await res.json().catch(() => ({})) as { success?: boolean, error?: string }
+    if (!res.ok || data.success === false)
+      connectStatus.set(data.error || 'Could not toggle screen sharing')
     await refresh()
+  }
+  catch {
+    connectStatus.set('Could not reach local Remote Desk agent')
   }
   finally {
     busy.set(false)
   }
 }
 
-function onTargetChange(e: any) {
-  const raw = typeof e === 'string' ? e : (e?.value ?? e?.text ?? e?.target?.value ?? '')
+async function respondIncoming(accept: boolean, viewOnly: boolean): Promise<void> {
+  const req = incomingRequest()
+  if (!req || busy())
+    return
+  busy.set(true)
+  try {
+    const res = await fetch('/api/desk/incoming/respond', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId: req.requestId, accept, viewOnly }),
+    })
+    if (res.ok)
+      incomingRequest.set(null)
+    await refresh()
+  }
+  catch {
+    connectStatus.set('Could not respond to incoming request')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+function onTargetChange(e: unknown): void {
+  const obj = e as { value?: string, text?: string, target?: { value?: string } } | null
+  const raw = typeof e === 'string' ? e : (obj?.value ?? obj?.text ?? obj?.target?.value ?? '')
   const digits = String(raw).replace(/\D/g, '').slice(0, 9)
   if (digits.length <= 3) remoteTarget.set(digits)
   else if (digits.length <= 6) remoteTarget.set(`${digits.slice(0, 3)} ${digits.slice(3)}`)
   else remoteTarget.set(`${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 9)}`)
 }
 
-async function connectRemote() {
+async function connectRemote(): Promise<void> {
+  if (busy())
+    return
   const digits = remoteTarget().replace(/\D/g, '')
   if (digits.length !== 9) {
     connectStatus.set('Enter a valid 9-digit Desk ID')
@@ -61,8 +111,8 @@ async function connectRemote() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ targetDeskId: digits }),
     })
-    const data = await res.json()
-    connectStatus.set(data.success ? `Connected to ${remoteTarget()}` : (data.error || 'Could not connect'))
+    const data = await res.json().catch(() => ({})) as { success?: boolean, error?: string }
+    connectStatus.set(res.ok && data.success ? `Connected to ${remoteTarget()}` : (data.error || 'Could not connect'))
   }
   catch {
     connectStatus.set('Could not reach local Remote Desk agent')
@@ -73,12 +123,16 @@ async function connectRemote() {
 }
 
 onMount(() => {
-  refresh()
+  void refresh()
+  const timer = setInterval(() => {
+    void refresh()
+  }, 4000)
+  onDestroy(() => clearInterval(timer))
 })
 </script>
 
 <View class="flex-1 flex-col gap-5 items-center justify-center p-8" testID="main">
-  <Text class="text-[12px] font-medium" style="color: secondaryLabel" :text="'REMOTE DESK'" />
+  <Text class="font-medium text-[12px]" style="color: secondaryLabel" :text="'REMOTE DESK'" />
   <Text class="font-semibold text-[32px]" :text="deskId()" testID="desk-id" />
   <Text class="text-[13px]" style="color: secondaryLabel" :text="statusLine()" testID="main-status" />
   <Button
@@ -86,8 +140,18 @@ onMount(() => {
     @click="toggleShare()"
     testID="desk-toggle"
   />
+  @if(incomingRequest())
+    <View class="flex-col gap-2 items-center pt-3" testID="incoming-request">
+      <Text class="font-medium text-[13px]" :text="(incomingRequest()?.peerName || 'Remote peer') + ' wants to connect'" />
+      <View class="flex-row gap-2">
+        <Button title="Accept" @click="respondIncoming(true, false)" testID="incoming-accept" />
+        <Button title="View Only" @click="respondIncoming(true, true)" testID="incoming-view-only" />
+        <Button title="Decline" @click="respondIncoming(false, false)" testID="incoming-decline" />
+      </View>
+    </View>
+  @endif
   <View class="flex-col gap-2 items-center pt-4">
-    <Text class="text-[12px] font-medium" style="color: secondaryLabel" :text="'CONNECT TO ANOTHER MAC'" />
+    <Text class="font-medium text-[12px]" style="color: secondaryLabel" :text="'CONNECT TO ANOTHER MAC'" />
     <TextInput
       placeholder="9-digit Desk ID (e.g. 123 456 789)"
       :value="remoteTarget()"

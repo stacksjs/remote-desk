@@ -26,7 +26,7 @@
       </header>
 
       <div class="hub-panel-body">
-        <div class="glass-search" :show="deskAddressBook().length > 2">
+        <div class="glass-search" :show="deskAddressBook().length > 2 || addressQuery().trim().length > 0">
           <span class="i-f7-search" aria-hidden="true"></span>
           <input
             type="search"
@@ -36,32 +36,34 @@
           />
         </div>
 
-        <form class="glass-form-row" @submit.prevent="saveAddressEntry()">
+        <form class="glass-form-stack" @submit.prevent="saveAddressEntry()">
+          <div class="glass-form-row">
+            <input
+              type="text"
+              class="glass-input"
+              placeholder="Name (e.g. Studio Mac)"
+              :value="addrNameInput()"
+              @input="addrNameInput.set($event.target.value)"
+            />
+            <input
+              type="text"
+              class="glass-input mono-num"
+              inputmode="numeric"
+              placeholder="9-digit Desk ID"
+              :value="addrIdInput()"
+              @input="onAddrIdInput($event.target.value)"
+            />
+            <button type="submit" class="hub-panel-button">Save</button>
+          </div>
+
           <input
             type="text"
             class="glass-input"
-            placeholder="Name (e.g. Studio Mac)"
-            :value="addrNameInput()"
-            @input="addrNameInput.set($event.target.value)"
+            placeholder="Optional note (e.g. Main office, build box)"
+            :value="addrNotesInput()"
+            @input="addrNotesInput.set($event.target.value)"
           />
-          <input
-            type="text"
-            class="glass-input mono-num"
-            inputmode="numeric"
-            placeholder="9-digit Desk ID"
-            :value="addrIdInput()"
-            @input="onAddrIdInput($event.target.value)"
-          />
-          <button type="submit" class="hub-panel-button">Save</button>
         </form>
-
-        <input
-          type="text"
-          class="glass-input"
-          placeholder="Optional note (e.g. Main office, build box)"
-          :value="addrNotesInput()"
-          @input="addrNotesInput.set($event.target.value)"
-        />
 
         <div class="glass-list glass-list-scroll" :show="filteredAddressBook().length > 0">
           <div class="glass-list-row" :for="entry in filteredAddressBook()" :key="entry.id">
@@ -86,7 +88,7 @@
         </div>
 
         <p class="hub-panel-empty" :show="filteredAddressBook().length === 0">
-          No saved machines yet. Add a name and 9-digit Desk ID above to pin it here.
+          No saved machines match. Add a name and 9-digit Desk ID above to pin it here.
         </p>
       </div>
     </section>
@@ -99,7 +101,7 @@
 
       <div class="hub-panel-body">
         <div class="glass-list glass-list-scroll" :show="deskRecentSessions().length > 0">
-          <div class="glass-list-row" :for="item in deskRecentSessions()" :key="item.id + item.connectedAt">
+          <div class="glass-list-row" :for="item in deskRecentSessions()" :key="item.id + ':' + item.connectedAt">
             <span class="glass-list-icon" aria-hidden="true"><span class="i-f7-clock-fill"></span></span>
             <div class="glass-list-text">
               <span class="glass-list-name" :text="item.alias || formatDeskCode(item.id)"></span>

@@ -49,7 +49,7 @@
       font: inherit;
       font-size: 12px;
       font-weight: 500;
-      cursor: default;
+      cursor: pointer;
       white-space: nowrap;
     }
     .rd-btn:hover { filter: brightness(0.96); }
@@ -98,7 +98,7 @@
           </form>
         </SettingsRow>
         <SettingsRow label="This Mac's Desk ID" description="Share this 9-digit code so approved peers can connect." icon="i-f7-desktopcomputer" tone="indigo" setting="desk-id" keywords="code id address">
-          <span class="rd-val rd-mono" :text="deskFormattedId()"></span>
+          <span class="rd-mono rd-val" :text="deskFormattedId()"></span>
         </SettingsRow>
       </SettingsGroup>
 
@@ -113,7 +113,7 @@
           <Switch variant="mac" :checked="Boolean(deskDefaultPerms().fileTransfer)" @change="updateDeskPerm('fileTransfer', Boolean($event.detail ?? $event))" />
         </SettingsRow>
         <SettingsRow label="Default stream quality" description="Balanced keeps text sharp while staying responsive over Wi-Fi." icon="i-f7-waveform-path-ecg" tone="green" setting="desk-quality" keywords="fps bitrate lossless">
-          <select class="rd-select" :value="deskDefaultQuality()" @change="updateDeskFlag('quality', $event.target.value)">
+          <select class="rd-select" :value="deskDefaultQuality()" @change="updateDeskQuality($event.target.value)">
             <option value="lossless">Lossless</option>
             <option value="high">High</option>
             <option value="balanced">Balanced</option>
@@ -148,8 +148,12 @@
             <button type="submit" class="rd-btn">Save</button>
           </form>
         </SettingsRow>
-        <SettingsRow label="Unattended PIN" description="Stored as a salted scrypt hash on this Mac." setting="unattended-pin" keywords="password access">
-          <span class="rd-val" :text="deskHasPin() ? 'PIN configured' : 'Approval required'"></span>
+        <SettingsRow label="Unattended PIN" description="Stored as a salted scrypt hash on this Mac (4+ characters)." setting="unattended-pin" keywords="password access">
+          <form class="rd-inline-form" @submit.prevent="savePin()">
+            <input type="password" class="rd-input" :placeholder="deskHasPin() ? 'Change PIN…' : 'Set 4+ char PIN…'" :value="pinInput()" @input="pinInput.set($event.target.value)" />
+            <button type="submit" class="rd-btn">Set</button>
+            <button type="button" class="rd-btn" :show="deskHasPin()" @click="clearPin()">Clear</button>
+          </form>
         </SettingsRow>
       </SettingsGroup>
     </SettingsPane>
@@ -175,84 +179,84 @@
           <span class="rd-val">Remote Desk</span>
         </SettingsRow>
         <SettingsRow label="Version" setting="about-version">
-          <span class="rd-val rd-mono" :text="updateStatus()?.currentVersion || '0.1.0'"></span>
+          <span class="rd-mono rd-val" :text="updateStatus()?.currentVersion || '0.1.0'"></span>
         </SettingsRow>
         <SettingsRow label="Engine" setting="about-engine">
-          <span class="rd-val rd-mono">ts-remote-desk</span>
+          <span class="rd-mono rd-val">ts-remote-desk</span>
         </SettingsRow>
         <SettingsRow label="Repository" setting="about-repo">
-          <span class="rd-val rd-mono">stacksjs/remote-desk</span>
+          <span class="rd-mono rd-val">stacksjs/remote-desk</span>
         </SettingsRow>
       </SettingsGroup>
     </SettingsPane>
   </SettingsWindow>
 
-  <div class="rd-toast" :show="Boolean(toast())" :text="toast()" aria-live="polite"></div>
+  <div class="rd-toast" :show="Boolean(toastText())" :text="toastText()" aria-live="polite"></div>
 
   <script client>
+    import type { DeskPermissions, DeskSnapshot, SelfUpdateStatus } from '../functions/desk-api'
+    import { apiGet, apiPost, isValidRelayUrlClient } from '../functions/desk-api'
+
     const APPEARANCE_KEY = 'remote-desk-appearance'
     const AUTO_UPDATE_KEY = 'remote-desk-auto-update'
 
-    function readStoredAppearance() {
+    interface CraftGlobal {
+      craft?: {
+        window?: {
+          setAppearance?: (mode: string) => void
+        }
+      }
+    }
+
+    function readStoredAppearance(): 'auto' | 'light' | 'dark' {
       try {
-        const raw = JSON.parse(localStorage.getItem(APPEARANCE_KEY) || '{}')
-        if (raw.colorMode === 'light' || raw.colorMode === 'dark') return raw.colorMode
+        const raw = JSON.parse(localStorage.getItem(APPEARANCE_KEY) || '{}') as { colorMode?: string }
+        if (raw.colorMode === 'light' || raw.colorMode === 'dark')
+          return raw.colorMode
       }
       catch {}
       return 'auto'
     }
 
-    const appearanceMode = state(readStoredAppearance())
-    const autoCheckUpdates = state((() => { try { return localStorage.getItem(AUTO_UPDATE_KEY) !== 'false' } catch { return true } })())
-    const deskSnapshot = state(null)
+    const appearanceMode = state<'auto' | 'light' | 'dark'>(readStoredAppearance())
+    const autoCheckUpdates = state<boolean>((() => {
+      try { return localStorage.getItem(AUTO_UPDATE_KEY) !== 'false' }
+      catch { return true }
+    })())
+    const deskSnapshot = state<DeskSnapshot | null>(null)
     const aliasInput = state('')
     const relayInput = state('')
-    const updateStatus = state({ currentVersion: '0.1.0', state: 'idle', selfUpdating: false })
-    const toast = state('')
-    let toastTimer = null
+    const pinInput = state('')
+    const updateStatus = state<SelfUpdateStatus>({ currentVersion: '0.1.0', state: 'idle', selfUpdating: false })
+    const toastText = state('')
+    let toastTimer: ReturnType<typeof setTimeout> | null = null
+    let updatePollInFlight = false
 
     const deskFormattedId = derived(() => deskSnapshot()?.formattedDeskId || '--- --- ---')
     const deskHasPin = derived(() => Boolean(deskSnapshot()?.hasUnattendedPin))
-    const deskPermissions = derived(() => deskSnapshot()?.systemPermissions || { screenRecording: false, accessibility: false })
-    const deskDefaultPerms = derived(() => deskSnapshot()?.defaultPermissions || { control: true, clipboard: true, fileTransfer: true, audio: false })
+    const deskPermissions = derived(() => deskSnapshot()?.systemPermissions || { supported: false, screenRecording: false, accessibility: false })
+    const deskDefaultPerms = derived<DeskPermissions>(() => deskSnapshot()?.defaultPermissions || { control: true, clipboard: true, fileTransfer: true, audio: false })
     const deskDefaultQuality = derived(() => deskSnapshot()?.quality || 'balanced')
 
-    function showToast(msg) {
-      toast.set(msg)
-      if (toastTimer) clearTimeout(toastTimer)
-      toastTimer = setTimeout(() => toast.set(''), 2200)
+    function showToast(msg: string): void {
+      toastText.set(msg)
+      if (toastTimer)
+        clearTimeout(toastTimer)
+      toastTimer = setTimeout(() => toastText.set(''), 2400)
     }
 
-    function readCsrfToken() {
-      try {
-        const match = document.cookie.match(/(?:^|;\s*)X-CSRF-Token=([^;]+)/)
-        return match ? decodeURIComponent(match[1]) : ''
-      }
-      catch { return '' }
-    }
-
-    async function api(pathname, payload = {}) {
-      const csrf = readCsrfToken()
-      const headers = { 'Content-Type': 'application/json' }
-      if (csrf) headers['X-CSRF-Token'] = csrf
-      const res = await fetch(pathname, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload),
-      })
-      return res.json()
-    }
-
-    function applyAppearance(next) {
-      const mode = next === 'light' || next === 'dark' ? next : 'auto'
+    function applyAppearance(next: unknown): void {
+      const mode: 'auto' | 'light' | 'dark' = next === 'light' || next === 'dark' ? next : 'auto'
       appearanceMode.set(mode)
       const stored = mode === 'auto' ? 'system' : mode
-      try { localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ colorMode: stored })) } catch {}
+      try { localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ colorMode: stored })) }
+      catch {}
       const prefersDark = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches
       const isDark = stored === 'dark' || (stored === 'system' && prefersDark)
       document.documentElement.classList.toggle('dark', isDark)
       document.documentElement.setAttribute('color-mode', isDark ? 'dark' : 'light')
-      try { globalThis.craft?.window?.setAppearance?.(stored) } catch {}
+      try { (globalThis as unknown as CraftGlobal).craft?.window?.setAppearance?.(stored) }
+      catch {}
       if (typeof BroadcastChannel === 'function') {
         try {
           const ch = new BroadcastChannel('remote-desk-appearance')
@@ -263,16 +267,17 @@
       }
     }
 
-    function setAutoCheckUpdates(enabled) {
+    function setAutoCheckUpdates(enabled: boolean): void {
       autoCheckUpdates.set(enabled)
-      try { localStorage.setItem(AUTO_UPDATE_KEY, enabled ? 'true' : 'false') } catch {}
+      try { localStorage.setItem(AUTO_UPDATE_KEY, enabled ? 'true' : 'false') }
+      catch {}
       showToast(enabled ? 'Daily update checks enabled' : 'Automatic checks paused')
     }
 
-    async function refreshDesk() {
+    async function refreshDesk(): Promise<void> {
       try {
-        const res = await api('/api/desk/status')
-        if (res?.desk) {
+        const res = await apiGet('/api/desk/status')
+        if (res.desk) {
           deskSnapshot.set(res.desk)
           if (!aliasInput()) aliasInput.set(res.desk.alias || '')
           if (!relayInput()) relayInput.set(res.desk.relayUrl || '')
@@ -281,8 +286,9 @@
       catch {}
     }
 
-    function notifyDeskChanged() {
-      if (typeof BroadcastChannel !== 'function') return
+    function notifyDeskChanged(): void {
+      if (typeof BroadcastChannel !== 'function')
+        return
       try {
         const ch = new BroadcastChannel('remote-desk-settings')
         ch.postMessage({ type: 'settings-changed' })
@@ -291,89 +297,244 @@
       catch {}
     }
 
-    async function saveAlias() {
+    async function saveAlias(): Promise<void> {
       const alias = aliasInput().trim()
-      if (!alias) return
-      const res = await api('/api/desk/config', { alias })
-      if (res?.desk) deskSnapshot.set(res.desk)
-      notifyDeskChanged()
-      showToast('Machine name saved')
-    }
-
-    async function saveRelayUrl() {
-      const relayUrl = relayInput().trim()
-      if (!relayUrl) return
-      const res = await api('/api/desk/config', { relayUrl })
-      if (res?.desk) deskSnapshot.set(res.desk)
-      notifyDeskChanged()
-      showToast('Relay URL saved')
-    }
-
-    async function updateDeskPerm(key, value) {
-      const next = { ...deskDefaultPerms(), [key]: value }
-      const res = await api('/api/desk/config', { defaultPermissions: next })
-      if (res?.desk) deskSnapshot.set(res.desk)
-      notifyDeskChanged()
-      showToast('Permissions saved')
-    }
-
-    async function updateDeskFlag(key, value) {
-      const res = await api('/api/desk/config', { [key]: value })
-      if (res?.desk) deskSnapshot.set(res.desk)
-      notifyDeskChanged()
-      showToast('Preference saved')
-    }
-
-    async function openPermission(kind) {
-      await api('/api/desk/permissions/open', { kind })
-      showToast('Opened System Settings')
-    }
-
-    async function refreshUpdateStatus() {
+      if (!alias)
+        return
       try {
-        const res = await api('/api/self-update/status')
-        if (res?.state) updateStatus.set(res)
+        const res = await apiPost('/api/desk/config', { alias })
+        if (res.success === false) {
+          showToast(res.error || 'Could not save machine name')
+          return
+        }
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        notifyDeskChanged()
+        showToast('Machine name saved')
+      }
+      catch {
+        showToast('Could not reach Remote Desk agent')
+      }
+    }
+
+    async function saveRelayUrl(): Promise<void> {
+      const relayUrl = relayInput().trim()
+      if (!isValidRelayUrlClient(relayUrl)) {
+        showToast('Enter a valid ws:// or wss:// relay URL')
+        return
+      }
+      try {
+        const res = await apiPost('/api/desk/config', { relayUrl })
+        if (res.success === false) {
+          showToast(res.error || 'Could not save relay URL')
+          return
+        }
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        notifyDeskChanged()
+        showToast('Relay URL saved')
+      }
+      catch {
+        showToast('Could not reach Remote Desk agent')
+      }
+    }
+
+    async function savePin(): Promise<void> {
+      const pin = pinInput().trim()
+      if (pin.length < 4) {
+        showToast('PIN must be at least 4 characters')
+        return
+      }
+      try {
+        const res = await apiPost('/api/desk/pin', { pin })
+        if (res.success === false) {
+          showToast(res.error || 'Could not update PIN')
+          return
+        }
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        pinInput.set('')
+        notifyDeskChanged()
+        showToast('Unattended PIN saved')
+      }
+      catch {
+        showToast('Could not reach Remote Desk agent')
+      }
+    }
+
+    async function clearPin(): Promise<void> {
+      try {
+        const res = await apiPost('/api/desk/pin', { pin: null })
+        if (res.success === false) {
+          showToast(res.error || 'Could not clear PIN')
+          return
+        }
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        notifyDeskChanged()
+        showToast('Unattended PIN cleared')
+      }
+      catch {
+        showToast('Could not reach Remote Desk agent')
+      }
+    }
+
+    async function updateDeskPerm(key: keyof DeskPermissions, value: boolean): Promise<void> {
+      const next = { ...deskDefaultPerms(), [key]: value }
+      try {
+        const res = await apiPost('/api/desk/config', { defaultPermissions: next })
+        if (res.success === false) {
+          showToast(res.error || 'Could not save permissions')
+          return
+        }
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        notifyDeskChanged()
+        showToast('Permissions saved')
+      }
+      catch {
+        showToast('Could not reach Remote Desk agent')
+      }
+    }
+
+    async function updateDeskQuality(value: string): Promise<void> {
+      try {
+        const res = await apiPost('/api/desk/config', { quality: value })
+        if (res.success === false) {
+          showToast(res.error || 'Could not save stream quality')
+          return
+        }
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        notifyDeskChanged()
+        showToast('Stream quality saved')
+      }
+      catch {
+        showToast('Could not reach Remote Desk agent')
+      }
+    }
+
+    async function openPermission(kind: 'screen-recording' | 'accessibility'): Promise<void> {
+      try {
+        const res = await apiPost('/api/desk/permissions/open', { kind })
+        if (res.success === false) {
+          showToast(res.error || 'Could not open System Settings')
+          return
+        }
+        showToast('Opened System Settings')
+      }
+      catch {
+        showToast('Could not reach Remote Desk agent')
+      }
+    }
+
+    async function refreshUpdateStatus(): Promise<void> {
+      if (updatePollInFlight)
+        return
+      updatePollInFlight = true
+      try {
+        const res = await apiGet('/api/self-update/status')
+        if (res.state) {
+          updateStatus.set({
+            currentVersion: res.currentVersion || updateStatus().currentVersion,
+            latestVersion: res.latestVersion,
+            state: res.state,
+            selfUpdating: res.selfUpdating,
+            progress: res.progress,
+            error: res.error,
+            notes: res.notes,
+          })
+        }
       }
       catch {}
+      finally {
+        updatePollInFlight = false
+      }
     }
 
-    async function checkUpdate() {
+    async function checkUpdate(): Promise<void> {
       updateStatus.set({ ...updateStatus(), state: 'checking', error: undefined })
       try {
-        const res = await api('/api/self-update/check')
-        if (res?.state) updateStatus.set(res)
+        const res = await apiPost('/api/self-update/check')
+        if (res.state) {
+          updateStatus.set({
+            currentVersion: res.currentVersion || updateStatus().currentVersion,
+            latestVersion: res.latestVersion,
+            state: res.state,
+            selfUpdating: res.selfUpdating,
+            progress: res.progress,
+            error: res.error,
+            notes: res.notes,
+          })
+        }
+        else if (res.success === false) {
+          updateStatus.set({ ...updateStatus(), state: 'error', error: res.error || 'Update check failed' })
+        }
       }
       catch {
         updateStatus.set({ ...updateStatus(), state: 'error', error: 'Could not reach the update service.' })
       }
     }
 
-    async function installUpdate() {
+    async function installUpdate(): Promise<void> {
       try {
-        const res = await api('/api/self-update/install')
-        if (res?.state) updateStatus.set(res)
+        const res = await apiPost('/api/self-update/install')
+        if (res.state) {
+          updateStatus.set({
+            currentVersion: res.currentVersion || updateStatus().currentVersion,
+            latestVersion: res.latestVersion,
+            state: res.state,
+            selfUpdating: res.selfUpdating,
+            progress: res.progress,
+            error: res.error,
+            notes: res.notes,
+          })
+        }
+        else if (res.success === false) {
+          showToast(res.error || 'Update install failed')
+        }
       }
-      catch {}
+      catch {
+        showToast('Could not reach the update service')
+      }
     }
 
-    async function relaunchApp() {
-      await api('/api/self-update/relaunch')
+    async function relaunchApp(): Promise<void> {
+      try {
+        const res = await apiPost('/api/self-update/relaunch')
+        if (res.success === false)
+          showToast(res.error || 'Could not relaunch app')
+      }
+      catch {
+        showToast('Could not relaunch app')
+      }
     }
+
+    useEventListener('focus', () => {
+      void refreshDesk()
+    }, { target: window })
 
     onMount(() => {
       const requestedPane = new URLSearchParams(location.search).get('pane')
       if (requestedPane) {
         setTimeout(() => {
-          document.querySelector(`[data-settings-item="${CSS.escape(requestedPane)}"]`)?.click()
+          const item = document.querySelector(`[data-settings-item="${CSS.escape(requestedPane)}"]`)
+          if (item instanceof HTMLElement)
+            item.click()
         }, 0)
       }
-      refreshDesk()
-      refreshUpdateStatus()
+      void refreshDesk()
+      void refreshUpdateStatus()
       const timer = setInterval(() => {
         const st = updateStatus()?.state
-        if (st === 'downloading' || st === 'installing') refreshUpdateStatus()
+        if (st === 'downloading' || st === 'installing')
+          void refreshUpdateStatus()
       }, 750)
-      onDestroy(() => clearInterval(timer))
+      onDestroy(() => {
+        clearInterval(timer)
+        if (toastTimer)
+          clearTimeout(toastTimer)
+      })
     })
   </script>
 </body>

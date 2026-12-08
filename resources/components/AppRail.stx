@@ -7,7 +7,7 @@
   <div class="rail-sections">
     <button
       type="button"
-      class="side-row rail-item"
+      class="rail-item side-row"
       data-rail-item
       data-tone="desk"
       :data-active="activeTab() === 'desk' ? 'true' : null"
@@ -25,7 +25,7 @@
 
     <button
       type="button"
-      class="side-row rail-item"
+      class="rail-item side-row"
       data-rail-item
       data-tone="overview"
       :data-active="activeTab() === 'addressbook' ? 'true' : null"
@@ -42,7 +42,7 @@
 
     <button
       type="button"
-      class="side-row rail-item"
+      class="rail-item side-row"
       data-rail-item
       data-tone="tunnels"
       :data-active="activeTab() === 'relay' ? 'true' : null"
