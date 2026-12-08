@@ -1,0 +1,123 @@
+<script server>
+import { generateAnalyticsScript } from '@stacksjs/analytics'
+import analytics from '../../../config/analytics'
+
+const year = new Date().getFullYear()
+const analyticsHead = generateAnalyticsScript(analytics)
+const releasesUrl = 'https://github.com/stacksjs/remote-desk/releases/latest'
+</script>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Near vs Tuple — Calm, open screen sharing &amp; Mac control</title>
+  <meta name="description" content="Compare Near and Tuple for macOS screen sharing, pair programming, annotations, mobile Mac control, Privacy Shield, and self-hosting.">
+  @appearanceBootstrap({
+    storageKey: 'remote-desk-appearance',
+    colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' },
+  })
+  {!! analyticsHead !!}
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --bg: #f5f5f2; --surface: #ffffff; --surface-soft: #ecece6; --ink: #111418; --muted: #525965; --line: rgba(17, 20, 24, 0.1); --accent: #0d9488; }
+    :root.dark { --bg: #0b0e11; --surface: #13171d; --surface-soft: #1a2028; --ink: #f5f5f2; --muted: #98a2b3; --line: rgba(255, 255, 255, 0.1); --accent: #2dd4bf; }
+    body { font-family: -apple-system, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.6; }
+    a { color: inherit; text-decoration: none; }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 40px 24px 80px; }
+    .back { display: inline-block; font-size: 13.5px; font-weight: 600; color: var(--accent); margin-bottom: 24px; }
+    h1 { font-size: clamp(32px, 4.5vw, 46px); letter-spacing: -0.03em; line-height: 1.08; }
+    .lead { margin-top: 14px; font-size: 16.5px; color: var(--muted); max-width: 60ch; }
+    .cta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
+    .btn { display: inline-flex; align-items: center; height: 40px; padding: 0 20px; border-radius: 999px; font-size: 14px; font-weight: 600; border: 1px solid var(--line); background: var(--surface); }
+    .btn-primary { background: var(--accent); color: #fff; border-color: transparent; }
+    :root.dark .btn-primary { color: #052e2b; }
+    table { width: 100%; border-collapse: collapse; margin-top: 36px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+    th, td { padding: 14px 18px; text-align: left; font-size: 14px; border-bottom: 1px solid var(--line); }
+    th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--surface-soft); }
+    tr:last-child td { border-bottom: 0; }
+    .win { color: var(--accent); font-weight: 700; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+    .card h2 { font-size: 17px; margin-bottom: 8px; }
+    .card p { font-size: 14px; color: var(--muted); }
+    footer { margin-top: 48px; font-size: 13px; color: var(--muted); }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="back" href="/">&larr; Back to Near</a>
+    <h1>Near vs Tuple</h1>
+    <p class="lead">
+      Tuple proved that low-latency native screen sharing beats video-call bloat. Near brings that same native macOS craftsmanship — plus iPhone &amp; Android Mac control, Privacy Shield, zero-install browser guest rooms, and 1-command self-hosting — without a \$30/user/month seat tax.
+    </p>
+    <div class="cta">
+      <a class="btn btn-primary" href="{{ releasesUrl }}" rel="noreferrer">Download Near Free</a>
+      <a class="btn" href="/join">Try a Browser Room</a>
+      <a class="btn" href="/vs/hopp">Compare Near vs Hopp</a>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Feature</th>
+          <th>Near</th>
+          <th>Tuple</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Pricing</td>
+          <td class="win">Free &amp; open source</td>
+          <td>\$30 / seat / month</td>
+        </tr>
+        <tr>
+          <td>Native iPhone, iPad &amp; Android remote control</td>
+          <td class="win">Included (UIKit + Face ID PINs)</td>
+          <td>Not available</td>
+        </tr>
+        <tr>
+          <td>Unattended access to your own Mac</td>
+          <td class="win">Built in (scrypt PIN + Keychain)</td>
+          <td>Not designed for unattended</td>
+        </tr>
+        <tr>
+          <td>Zero-install guest join via URL</td>
+          <td class="win">Yes (near.stacksjs.com/join)</td>
+          <td>Requires desktop install</td>
+        </tr>
+        <tr>
+          <td>Click-through screen annotations &amp; floating HUD</td>
+          <td class="win">Yes (native macOS overlay)</td>
+          <td>Yes</td>
+        </tr>
+        <tr>
+          <td>Privacy Shield (auto-hide private apps)</td>
+          <td class="win">Yes (1Password, Messages, Mail, Slack)</td>
+          <td>No</td>
+        </tr>
+        <tr>
+          <td>Self-hostable zero-storage relay</td>
+          <td class="win">1 command (Bun)</td>
+          <td>Closed cloud only</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="grid">
+      <article class="card">
+        <h2>When Near fits best</h2>
+        <p>You want one calm, native tool for both pairing with collaborators AND controlling your own Mac from your phone, or you want zero per-seat fees and the option to self-host.</p>
+      </article>
+      <article class="card">
+        <h2>When Tuple fits best</h2>
+        <p>Your company already pays for enterprise Tuple seats across macOS/Linux engineering teams and has no need for mobile remote access or self-hosting.</p>
+      </article>
+    </div>
+
+    <footer>&copy; {{ year }} Near by Stacks · <a href="/privacy" style="color:var(--accent);">Privacy Policy</a></footer>
+  </main>
+</body>
+</html>

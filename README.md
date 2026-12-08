@@ -1,15 +1,18 @@
-# Remote Desk
+# Near
 
-A self-hosted remote desktop app for **macOS**, **Web**, **iOS**, and **Android**, built with [Stacks](https://stacksjs.org), STX, Craft, and [`ts-remote-desk`](https://github.com/stacksjs/ts-remote-desk).
+**Every screen, right here.** Calm, Apple-native screen sharing, pair collaboration, and personal Mac control for **macOS**, **iOS**, **Android**, and **Web** — built with [Stacks](https://stacksjs.org), STX, Craft, and [`ts-remote-desk`](https://github.com/stacksjs/ts-remote-desk).
+
+- **Live site:** [near.stacksjs.com](https://near.stacksjs.com) (future primary domain: `getnear.org`)
+- **Zero-storage relay:** `wss://relay.near.stacksjs.com/desk/ws`
 
 ## Features
 
-- **9-digit Desk ID**: Share this Mac in one click (auto-starting the local relay) or connect to another computer using its 9-digit Desk ID or `remotedesk://connect/...` invite link.
-- **Explicit Approval & Unattended PIN**: Approve incoming peers for full control or view-only access, or set a locally stored salted scrypt PIN.
-- **Pixel-Accurate Live Viewer**: Switch stream quality (`Lossless`, `High`, `Balanced`, `Low`), toggle Fit / 1:1 / Fullscreen, send right-click, double-click, and macOS shortcut keys, sync clipboard, and transfer files.
-- **Address Book with Favorites**: Pin frequently accessed Macs to the top, search by name/ID/notes, and reconnect from recent sessions.
-- **Standalone Apple System Settings (`⌘,`)**: Dedicated macOS Settings window with General, Appearance, Permissions & Relay, Software Update (live self-updater), and About panes that sync live across windows.
-- **Companion Native iOS & Android Apps**: Built directly from STX via Craft (`resources/native/mobile/`) with precision pointer controls, clicks, scroll, remote typing, macOS shortcut bar, Siri Shortcuts, QR pairing, and Universal/App Link invite support.
+- **Personal Mac Control (AnyDesk-class, zero bloat):** Connect by 9-digit Near ID, QR code, or `near://connect/...` invite link with explicit approval or scrypt-hashed unattended PINs stored in your iOS/Android Keychain (with optional Face ID unlock).
+- **Pair Collaboration (Tuple & Hopp-class, free & open):** Start an instant pairing room (`/join/<room>`) for up to 10 people with zero-install browser join, WebRTC Opus voice, live named peer cursors, click-through macOS screen annotations overlay, floating HUD pill, and 1-click driver handoff.
+- **Privacy Shield:** Automatically excludes sensitive apps (`1Password`, `Messages`, `Mail`, `Slack`, `WhatsApp`, `Signal`, `Notification Center`) when sharing.
+- **Native macOS Craftsmanship:** Direct CoreGraphics FFI input injection, multi-monitor origin mapping, menu bar tray, Launch at Login, floating drag-to-approve permissions helper with 1-click Relaunch, and standalone Apple Settings (`⌘,`).
+- **Native iOS & Android Companion Apps:** Real UIKit `Switch`, `SegmentedControl`, SF Symbols, `Modal` sheets, `ActivityIndicator`, auto-reconnect, live online presence dots, multi-display picker, and Universal/App Links.
+- **1-Command Self-Hosting:** `bun scripts/desk-relay.ts --host 0.0.0.0 --port 4443` — zero database, zero logs, zero persisted screen data.
 
 ## Quick Start
 

@@ -1,45 +1,76 @@
-@layout('default')
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Join a Near Room</title>
+  <meta name="description" content="Join a live Near screen-sharing and pairing room directly in your browser with zero install.">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif;
+      background: #0b0e11; color: #f5f5f2; min-height: 100vh;
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+    .card {
+      width: 100%; max-width: 440px; padding: 32px; border-radius: 24px;
+      background: #13171d; border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+    }
+    .kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #2dd4bf; }
+    h1 { margin-top: 8px; font-size: 26px; letter-spacing: -0.025em; }
+    p { margin-top: 8px; font-size: 14px; color: #98a2b3; line-height: 1.55; }
+    form { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
+    input {
+      height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(0, 0, 0, 0.36); color: #fff; font: inherit; font-size: 15px; outline: none;
+    }
+    input:focus { border-color: #2dd4bf; }
+    button {
+      height: 44px; border-radius: 12px; border: 0; background: #0d9488; color: #fff;
+      font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { background: #14b8a6; }
+    .foot {
+      display: flex; justify-content: space-between; margin-top: 22px; padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.09); font-size: 12.5px; color: #98a2b3;
+    }
+    a { color: inherit; text-decoration: none; }
+    a:hover { color: #fff; }
+  </style>
+</head>
+<body>
+  <script client>
+    const roomInput = state('')
 
-@section('title', 'Join a Near Room')
-@section('description', 'Join a live Near screen-sharing and pairing room directly in your browser with zero install.')
+    function joinNow(): void {
+      const clean = roomInput().trim().toLowerCase().replace(/[^a-z0-9-]/g, '')
+      if (clean.length < 2)
+        return
+      window.location.href = `/join/${encodeURIComponent(clean)}`
+    }
+  </script>
 
-<script client>
-  const roomInput = state('')
+  <main class="card">
+    <p class="kicker">Near · Zero-Install Guest Join</p>
+    <h1>Join a pairing room</h1>
+    <p>Enter the room code shared with you to view live screens, talk via crystal-clear Opus voice, and draw on-screen annotations right in your browser.</p>
 
-  function joinNow(): void {
-    const clean = roomInput().trim().toLowerCase().replace(/[^a-z0-9-]/g, '')
-    if (clean.length < 2)
-      return
-    window.location.href = `/join/${encodeURIComponent(clean)}`
-  }
-</script>
-
-<main class="flex flex-col items-center justify-center px-6 py-20 min-h-screen text-[#f5f5f2] bg-[#0b0e11]">
-  <div class="p-8 max-w-md w-full bg-[#13171d] border border-white/10 rounded-3xl shadow-2xl">
-    <p class="font-semibold text-teal-400 text-xs tracking-widest uppercase">Near · Zero-Install Guest Join</p>
-    <h1 class="mt-2 font-bold text-2xl tracking-tight">Join a pairing room</h1>
-    <p class="mt-2 text-neutral-400 text-sm">
-      Enter the room code shared with you to view live screens, talk via crystal-clear Opus voice, and draw on-screen annotations right in your browser.
-    </p>
-
-    <form class="flex flex-col gap-3 mt-6" @submit.prevent="joinNow()">
+    <form @submit.prevent="joinNow()">
       <input
         type="text"
-        class="px-4 py-3 text-base text-white bg-black/40 border border-white/15 rounded-xl focus:border-teal-400 focus:outline-none"
         placeholder="e.g. design-crit or studio-pair"
         :value="roomInput()"
         @input="roomInput.set($event.target.value)"
         autofocus
       />
-      <button
-        type="submit"
-        class="px-4 py-3 font-semibold text-sm text-white bg-teal-600 hover:bg-teal-500 rounded-xl transition cursor-pointer"
-      >Join Room</button>
+      <button type="submit">Join Room</button>
     </form>
 
-    <div class="flex items-center justify-between mt-6 pt-5 text-neutral-400 text-xs border-t border-white/10">
-      <a href="/" class="hover:text-white transition">← Back to Near</a>
-      <a href="/connect" class="hover:text-teal-300 transition">Have a 9-digit Near ID?</a>
+    <div class="foot">
+      <a href="/">&larr; Back to Near</a>
+      <a href="/connect">Have a 9-digit Near ID?</a>
     </div>
-  </div>
-</main>
+  </main>
+</body>
+</html>

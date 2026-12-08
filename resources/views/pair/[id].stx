@@ -9,7 +9,7 @@ const releasesUrl = 'https://github.com/stacksjs/remote-desk/releases/latest'
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
-  <title>Pair with Remote Desk</title>
+  <title>Pair with Near</title>
   @appearanceBootstrap({
     storageKey: 'remote-desk-appearance',
     colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' },
@@ -57,12 +57,12 @@ const releasesUrl = 'https://github.com/stacksjs/remote-desk/releases/latest'
 </head>
 <body>
   <main class="card">
-    <h1 :text="hostName()">Pair with Remote Desk</h1>
-    <p class="sub">Open this pairing link in Remote Desk on macOS, iOS, or Android to connect directly.</p>
+    <h1 :text="hostName()">Pair with Near</h1>
+    <p class="sub">Open this pairing link in Near on macOS, iOS, or Android to connect directly.</p>
     <div class="code" :text="formattedId()"></div>
     <div class="actions">
-      <a class="btn btn-primary" :href="deepLink()">Open in Remote Desk</a>
-      <a class="btn" href="{{ releasesUrl }}" rel="noreferrer">Download Remote Desk</a>
+      <a class="btn btn-primary" :href="deepLink()">Open in Near</a>
+      <a class="btn" href="{{ releasesUrl }}" rel="noreferrer">Download Near</a>
       <a class="btn" href="/">Back to Home</a>
     </div>
   </main>
@@ -71,9 +71,9 @@ const releasesUrl = 'https://github.com/stacksjs/remote-desk/releases/latest'
     import { formatDeskCode } from '../../functions/desk-api'
 
     const deskDigits = state('')
-    const hostName = state('Pair with Remote Desk')
-    const deepLink = state('remotedesk:///')
-    const formattedId = derived(() => deskDigits() ? formatDeskCode(deskDigits()) : 'Enter Desk ID in App')
+    const hostName = state('Pair with Near')
+    const deepLink = state('near:///')
+    const formattedId = derived(() => deskDigits() ? formatDeskCode(deskDigits()) : 'Enter Near ID in App')
 
     onMount(() => {
       const params = new URLSearchParams(location.search)
@@ -90,7 +90,7 @@ const releasesUrl = 'https://github.com/stacksjs/remote-desk/releases/latest'
         if (relay) qs.set('relay', relay)
         if (name) qs.set('name', name)
         const suffix = qs.toString() ? `?${qs.toString()}` : ''
-        deepLink.set(`remotedesk://pair/${digits}${suffix}`)
+        deepLink.set(`near://pair/${digits}${suffix}`)
       }
     })
   </script>
