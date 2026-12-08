@@ -24,7 +24,7 @@ export const tsCloud: TsCloudConfig = {
     production: {
       type: 'production',
       deployBranch: 'main',
-      domain: 'near.stacksjs.com',
+      domain: 'desk.localtunnel.dev',
       variables: {
         APP_ENV: 'production',
         NODE_ENV: 'production',
@@ -38,7 +38,7 @@ export const tsCloud: TsCloudConfig = {
       root: '.',
       exclude: EXCLUDE,
       path: '/',
-      domain: 'near.stacksjs.com',
+      domain: 'desk.localtunnel.dev',
       start: 'bun node_modules/@stacksjs/buddy/dist/cli.js serve --port 3530',
       port: 3530,
       healthCheck: { path: '/' },
@@ -50,7 +50,7 @@ export const tsCloud: TsCloudConfig = {
         PORT: '3530',
         APP_ENV: 'production',
         NODE_ENV: 'production',
-        APP_URL: 'https://near.stacksjs.com',
+        APP_URL: 'https://desk.localtunnel.dev',
         API_URL: 'http://127.0.0.1:3531',
         PORT_API: '3531',
         DB_CONNECTION: 'sqlite',
@@ -74,7 +74,7 @@ export const tsCloud: TsCloudConfig = {
         HOST: '127.0.0.1',
         APP_ENV: 'production',
         NODE_ENV: 'production',
-        APP_URL: 'https://near.stacksjs.com',
+        APP_URL: 'https://desk.localtunnel.dev',
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: SHARED_DATABASE,
       },
@@ -83,7 +83,7 @@ export const tsCloud: TsCloudConfig = {
     relay: {
       root: '.',
       exclude: EXCLUDE,
-      domain: 'relay.near.stacksjs.com',
+      domain: 'relay.desk.localtunnel.dev',
       start: 'bun scripts/desk-relay.ts',
       port: 3532,
       healthCheck: { path: '/health' },
@@ -103,8 +103,8 @@ export const tsCloud: TsCloudConfig = {
 
   infrastructure: {
     dns: {
-      provider: 'cloudflare',
-      domain: 'stacksjs.com',
+      provider: 'porkbun',
+      domain: 'localtunnel.dev',
     },
   },
 }

@@ -115,16 +115,18 @@ export function consumePendingDeepLink(): PendingDeepLink | null {
   return current
 }
 
+const LIVE_CLOUD_RELAY_URL = 'wss://relay.desk.localtunnel.dev/desk/ws'
+
 export function getDeskManager(): DeskManager {
   if (!managerInstance) {
     managerInstance = new DeskManager({
       dataDir: resolveDataDir(),
-      defaultRelayUrl: process.env.REMOTE_DESK_RELAY_URL || DEFAULT_CLOUD_RELAY_URL,
+      defaultRelayUrl: process.env.REMOTE_DESK_RELAY_URL || LIVE_CLOUD_RELAY_URL || DEFAULT_CLOUD_RELAY_URL,
     })
     // Migrate legacy broken relay URL if persisted from an earlier build
     const snap = managerInstance.snapshot()
     if (!snap.relayUrl || snap.relayUrl.includes('api.localtunnel.dev')) {
-      managerInstance.updateConfig({ relayUrl: process.env.REMOTE_DESK_RELAY_URL || DEFAULT_CLOUD_RELAY_URL })
+      managerInstance.updateConfig({ relayUrl: process.env.REMOTE_DESK_RELAY_URL || LIVE_CLOUD_RELAY_URL })
     }
     registerShutdown()
   }

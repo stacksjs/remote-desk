@@ -31,7 +31,7 @@ concurrency:
 env:
   APP_ENV: production
   NODE_ENV: production
-  MOBILE_URL: https://near.stacksjs.com
+  MOBILE_URL: https://desk.localtunnel.dev
 
 jobs:
   meta:

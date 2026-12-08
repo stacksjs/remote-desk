@@ -92,6 +92,7 @@ jobs:
         id: check
         env:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
           if [ -n "$DOTENV_PRIVATE_KEY_PRODUCTION" ] && [ -n "$DEPLOY_SSH_KEY" ]; then
@@ -159,6 +160,7 @@ jobs:
         env:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
           PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -168,11 +170,13 @@ jobs:
         id: smoke
         if: steps.check.outputs.configured == 'true'
         run: |
-          curl --fail --silent --show-error https://near.stacksjs.com/ >/dev/null
-          curl --fail --silent --show-error https://near.stacksjs.com/privacy >/dev/null
-          curl --fail --silent --show-error https://near.stacksjs.com/vs/tuple >/dev/null
-          curl --fail --silent --show-error https://near.stacksjs.com/api/health | grep -q '"ok":true'
-          curl --fail --silent --show-error https://relay.near.stacksjs.com/health >/dev/null
+          curl --fail --silent --show-error https://desk.localtunnel.dev/ >/dev/null
+          curl --fail --silent --show-error https://desk.localtunnel.dev/privacy >/dev/null
+          curl --fail --silent --show-error https://desk.localtunnel.dev/vs/tuple >/dev/null
+          curl --fail --silent --show-error https://desk.localtunnel.dev/vs/hopp >/dev/null
+          curl --fail --silent --show-error https://desk.localtunnel.dev/join >/dev/null
+          curl --fail --silent --show-error https://desk.localtunnel.dev/api/health | grep -q '"ok":true'
+          curl --fail --silent --show-error https://relay.desk.localtunnel.dev/health >/dev/null
 
       # A deploy that failed half way must not leave the half it finished live.
       #
@@ -193,3 +197,4 @@ jobs:
           exit 1
         env:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
