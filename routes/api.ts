@@ -1,8 +1,16 @@
-import type { DeskInputEvent, DeskPermissions, DeskQuality } from 'ts-remote-desk'
+import type { DeskPermissions } from 'ts-remote-desk'
+import process from 'node:process'
 import { env } from '@stacksjs/env'
 import { response, route } from '@stacksjs/router'
 import { renderSVG } from 'uqr'
-import pkg from '../package.json'
+import {
+  checkDesktopRequest,
+  isValidDeskQuality,
+  isValidRelayUrl,
+  validateBase64FilePayload,
+  validateDeskConfigPatch,
+  validateDeskInputEvent,
+} from '../app/Support/desk-security'
 import {
   ensureLocalRelayIfLoopback,
   getDeskManager,
@@ -12,15 +20,26 @@ import {
 } from '../app/Support/desk-service'
 import { selfUpdater } from '../app/Support/self-update'
 import { hqStatusFlags, logEvent, reportError } from '../app/Support/telemetry'
+import appConfig from '../config/app'
+import pkg from '../package.json'
 
 async function readBody(request: Request): Promise<Record<string, unknown>> {
   try {
     const parsed = await request.json()
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {}
   }
   catch {
     return {}
   }
+}
+
+function desktopGuard(request: Request) {
+  const check = checkDesktopRequest(request)
+  if (!check.allowed)
+    return response.json({ success: false, error: check.error || 'Forbidden' }, check.status || 403)
+  return null
 }
 
 route.get('/health', () => response.json({
@@ -34,7 +53,7 @@ route.get('/health', () => response.json({
 route.post('/newsletter/subscribe', async (request: Request) => {
   const payload = await readBody(request)
   const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : ''
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return response.json({ success: false, error: 'Please enter a valid email address.' }, 400)
 
   const formUrl = String(process.env.COMMSHQ_SIGNUP_FORM_URL || 'https://commshq.org/forms/47f5f1d0-6490-467e-85b6-30409f1c0976/submit').trim()
@@ -44,15 +63,14 @@ route.post('/newsletter/subscribe', async (request: Request) => {
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
-        'Origin': 'https://desk.localtunnel.dev',
+        'Origin': appConfig.url,
       },
       body: JSON.stringify({ email }),
       signal: AbortSignal.timeout(10_000),
     })
     if (!res.ok) {
-      const detail = await res.text().catch(() => '')
       logEvent('Remote Desk newsletter subscribe rejected', { status: res.status })
-      return response.json({ success: false, error: detail || 'Could not subscribe right now. Please try again.' }, 502)
+      return response.json({ success: false, error: 'Could not subscribe right now. Please try again.' }, 502)
     }
     logEvent('Remote Desk newsletter subscriber added', { source: 'website' })
     return response.json({ success: true, message: 'You are on the list for Remote Desk release updates.' })
@@ -61,18 +79,27 @@ route.post('/newsletter/subscribe', async (request: Request) => {
     reportError(error, { route: '/api/newsletter/subscribe' })
     return response.json({ success: false, error: 'Could not reach CommsHQ right now. Please try again.' }, 502)
   }
-})
+}).middleware('throttle:10,1')
 
-route.post('/desk/status', () => {
+function handleDeskStatus(request: Request) {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const manager = getDeskManager()
   return response.json({
     success: true,
     desk: manager.snapshot(),
     localRelay: getLocalRelayStatus(),
   })
-})
+}
 
-route.post('/desk/qr', () => {
+route.get('/desk/status', handleDeskStatus)
+route.post('/desk/status', handleDeskStatus)
+
+function handleDeskQr(request: Request) {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const snap = getDeskManager().snapshot()
   const params = new URLSearchParams()
   if (snap.relayUrl) params.set('relay', snap.relayUrl)
@@ -83,46 +110,113 @@ route.post('/desk/qr', () => {
     url,
     svg: renderSVG(url, { border: 1 }),
   })
-})
+}
 
-route.post('/desk/frame', () => {
+route.get('/desk/qr', handleDeskQr)
+route.post('/desk/qr', handleDeskQr)
+
+function handleDeskFrame(request: Request) {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const manager = getDeskManager()
+  const latest = manager.getLatestFrame()
+  const session = manager.snapshot().session
+
+  let sinceSeq = -1
+  try {
+    const rawSeq = new URL(request.url).searchParams.get('sinceSeq')
+    if (rawSeq !== null) {
+      const parsed = Number.parseInt(rawSeq, 10)
+      if (Number.isInteger(parsed) && parsed >= 0)
+        sinceSeq = parsed
+    }
+  }
+  catch {}
+
+  if (latest && sinceSeq >= 0 && latest.seq === sinceSeq) {
+    return response.json({
+      success: true,
+      unchanged: true,
+      seq: latest.seq,
+      session,
+    })
+  }
+
   return response.json({
     success: true,
-    frame: manager.getLatestFrame(),
-    session: manager.snapshot().session,
+    unchanged: false,
+    frame: latest,
+    session,
   })
-})
+}
+
+route.get('/desk/frame', handleDeskFrame)
+route.post('/desk/frame', handleDeskFrame)
 
 route.post('/desk/config', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
+  const validated = validateDeskConfigPatch(payload)
+  if (!validated.ok)
+    return response.json({ success: false, error: validated.error }, 400)
+
   const manager = getDeskManager()
   return response.json({
     success: true,
-    desk: manager.updateConfig(payload as Parameters<typeof manager.updateConfig>[0]),
+    desk: manager.updateConfig(validated.patch),
     localRelay: getLocalRelayStatus(),
   })
 })
 
 route.post('/desk/pin', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
-  const pin = typeof payload.pin === 'string' ? payload.pin : null
+  if (payload.pin !== null && payload.pin !== undefined && typeof payload.pin !== 'string')
+    return response.json({ success: false, error: 'PIN must be a string or null' }, 400)
+
+  const pin = typeof payload.pin === 'string' ? payload.pin.trim() : null
+  if (pin !== null && pin.length > 0 && pin.length < 4)
+    return response.json({ success: false, error: 'PIN must be at least 4 characters' }, 400)
+  if (pin !== null && pin.length > 64)
+    return response.json({ success: false, error: 'PIN must be 64 characters or fewer' }, 400)
+
   return response.json({
     success: true,
-    desk: getDeskManager().setUnattendedPin(pin),
+    desk: getDeskManager().setUnattendedPin(pin || null),
   })
 })
 
-route.post('/desk/host/start', async () => {
-  ensureLocalRelayIfLoopback()
-  const result = await getDeskManager().startHosting()
-  return response.json({
-    ...result,
-    localRelay: getLocalRelayStatus(),
-  })
+route.post('/desk/host/start', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  try {
+    ensureLocalRelayIfLoopback()
+    const result = await getDeskManager().startHosting()
+    return response.json({
+      ...result,
+      localRelay: getLocalRelayStatus(),
+    }, result.success ? 200 : 502)
+  }
+  catch (error) {
+    reportError(error, { route: '/api/desk/host/start' })
+    return response.json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Could not start hosting',
+      localRelay: getLocalRelayStatus(),
+    }, 500)
+  }
 })
 
-route.post('/desk/host/stop', () => {
+route.post('/desk/host/stop', (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   return response.json({
     success: true,
     desk: getDeskManager().stopHosting(),
@@ -131,29 +225,67 @@ route.post('/desk/host/stop', () => {
 })
 
 route.post('/desk/incoming/respond', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
+  const requestId = typeof payload.requestId === 'string' ? payload.requestId.trim() : ''
+  if (!requestId)
+    return response.json({ success: false, error: 'Missing requestId' }, 400)
+
+  const rawPerms = payload.permissions && typeof payload.permissions === 'object' && !Array.isArray(payload.permissions)
+    ? (payload.permissions as Record<string, unknown>)
+    : undefined
+  const permissions: Partial<DeskPermissions> | undefined = rawPerms
+    ? {
+        ...(typeof rawPerms.control === 'boolean' ? { control: rawPerms.control } : {}),
+        ...(typeof rawPerms.clipboard === 'boolean' ? { clipboard: rawPerms.clipboard } : {}),
+        ...(typeof rawPerms.fileTransfer === 'boolean' ? { fileTransfer: rawPerms.fileTransfer } : {}),
+        ...(typeof rawPerms.audio === 'boolean' ? { audio: rawPerms.audio } : {}),
+      }
+    : undefined
+
   return response.json({
     success: true,
     desk: getDeskManager().respondToIncoming({
-      requestId: String(payload.requestId || ''),
+      requestId,
       accept: payload.accept === true,
       viewOnly: payload.viewOnly === true,
-      permissions: payload.permissions as Partial<DeskPermissions> | undefined,
+      permissions,
     }),
   })
 })
 
 route.post('/desk/connect', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
-  return response.json(await getDeskManager().connect({
-    targetDeskId: String(payload.targetDeskId || ''),
-    pin: typeof payload.pin === 'string' ? payload.pin : undefined,
-    relayUrl: typeof payload.relayUrl === 'string' ? payload.relayUrl : undefined,
-    viewOnly: payload.viewOnly === true,
-  }))
+  if (payload.relayUrl !== undefined && !isValidRelayUrl(payload.relayUrl))
+    return response.json({ success: false, error: 'Relay URL must be a valid ws:// or wss:// address' }, 400)
+
+  try {
+    const result = await getDeskManager().connect({
+      targetDeskId: String(payload.targetDeskId || ''),
+      pin: typeof payload.pin === 'string' ? payload.pin : undefined,
+      relayUrl: typeof payload.relayUrl === 'string' ? payload.relayUrl.trim() : undefined,
+      viewOnly: payload.viewOnly === true,
+    })
+    return response.json(result, result.success ? 200 : 400)
+  }
+  catch (error) {
+    reportError(error, { route: '/api/desk/connect' })
+    return response.json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Could not connect to remote desk',
+    }, 500)
+  }
 })
 
-route.post('/desk/disconnect', () => {
+route.post('/desk/disconnect', (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   return response.json({
     success: true,
     desk: getDeskManager().disconnectSession(),
@@ -161,48 +293,80 @@ route.post('/desk/disconnect', () => {
 })
 
 route.post('/desk/input', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
-  const ok = payload.event ? getDeskManager().sendInput(payload.event as DeskInputEvent) : false
+  const event = validateDeskInputEvent(payload.event)
+  if (!event)
+    return response.json({ success: false, error: 'Invalid input event payload' }, 400)
+  const ok = getDeskManager().sendInput(event)
   return response.json({ success: ok })
 })
 
 route.post('/desk/quality', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
-  const quality = payload.quality
-  if (typeof quality !== 'string')
-    return response.json({ success: false, error: 'Missing quality' }, 400)
+  if (!isValidDeskQuality(payload.quality))
+    return response.json({ success: false, error: 'Quality must be one of: low, balanced, high, lossless' }, 400)
   return response.json({
     success: true,
-    desk: getDeskManager().setSessionQuality(quality as DeskQuality),
+    desk: getDeskManager().setSessionQuality(payload.quality),
   })
 })
 
 route.post('/desk/clipboard', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
-  return response.json(getDeskManager().pushClipboard(typeof payload.text === 'string' ? payload.text : undefined))
+  if (payload.text !== undefined && typeof payload.text !== 'string')
+    return response.json({ success: false, error: 'Clipboard text must be a string' }, 400)
+  const text = typeof payload.text === 'string' ? payload.text.slice(0, 1024 * 1024) : undefined
+  return response.json(getDeskManager().pushClipboard(text))
 })
 
 route.post('/desk/file', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
-  if (typeof payload.filename !== 'string' || typeof payload.base64 !== 'string')
-    return response.json({ success: false, error: 'Missing filename or base64 data' }, 400)
+  const validated = validateBase64FilePayload(payload.filename, payload.base64)
+  if (!validated.ok)
+    return response.json({ success: false, error: validated.error }, 400)
   const manager = getDeskManager()
+  const result = manager.sendFile(validated.filename, validated.base64)
   return response.json({
-    ...manager.sendFile(payload.filename, payload.base64),
+    ...result,
     desk: manager.snapshot(),
-  })
+  }, result.success ? 200 : 400)
 })
 
 route.post('/desk/address/upsert', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
   const manager = getDeskManager()
-  return response.json(manager.upsertAddress(payload as Parameters<typeof manager.upsertAddress>[0]))
+  const entry = {
+    id: String(payload.id || ''),
+    alias: typeof payload.alias === 'string' ? payload.alias.trim().slice(0, 64) : undefined,
+    notes: typeof payload.notes === 'string' ? payload.notes.trim().slice(0, 240) : undefined,
+    favorite: typeof payload.favorite === 'boolean' ? payload.favorite : undefined,
+  }
+  const result = manager.upsertAddress(entry)
+  return response.json(result, result.success ? 200 : 400)
 })
 
 route.post('/desk/address/remove', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
   const id = payload.id
-  if (typeof id !== 'string')
+  if (typeof id !== 'string' || !id.trim())
     return response.json({ success: false, error: 'Missing Desk ID' }, 400)
   return response.json({
     success: true,
@@ -211,12 +375,19 @@ route.post('/desk/address/remove', async (request: Request) => {
 })
 
 route.post('/desk/permissions/open', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
-  const kind = payload.kind === 'accessibility' ? 'accessibility' : 'screen-recording'
-  return response.json({ success: getDeskManager().openPermission(kind) })
+  if (payload.kind !== 'accessibility' && payload.kind !== 'screen-recording')
+    return response.json({ success: false, error: 'Invalid permission kind' }, 400)
+  return response.json({ success: getDeskManager().openPermission(payload.kind) })
 })
 
 route.post('/desk/relay/start', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const payload = await readBody(request)
   const rawPort = Number(payload.port ?? 4443)
   const port = Number.isInteger(rawPort) && rawPort >= 0 && rawPort <= 65535 ? rawPort : 4443
@@ -237,7 +408,10 @@ route.post('/desk/relay/start', async (request: Request) => {
   }
 })
 
-route.post('/desk/relay/stop', () => {
+route.post('/desk/relay/stop', (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
   const localRelay = stopLocalRelay()
   return response.json({
     success: true,
@@ -246,18 +420,34 @@ route.post('/desk/relay/stop', () => {
   })
 })
 
-route.post('/self-update/status', async () => {
-  return response.json({ success: true, ...(await selfUpdater.getStatus()) })
-})
+async function handleSelfUpdate(request: Request, action: () => Promise<Record<string, unknown>>, routePath: string) {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  try {
+    const result = await action()
+    return response.json({ success: true, ...result })
+  }
+  catch (error) {
+    reportError(error, { route: routePath })
+    return response.json({
+      success: false,
+      error: error instanceof Error ? error.message : 'Update service unavailable',
+    }, 500)
+  }
+}
 
-route.post('/self-update/check', async () => {
-  return response.json({ success: true, ...(await selfUpdater.check()) })
-})
+route.get('/self-update/status', (request: Request) =>
+  handleSelfUpdate(request, () => selfUpdater.getStatus() as unknown as Promise<Record<string, unknown>>, '/api/self-update/status'))
 
-route.post('/self-update/install', async () => {
-  return response.json({ success: true, ...(await selfUpdater.downloadAndInstall()) })
-})
+route.post('/self-update/status', (request: Request) =>
+  handleSelfUpdate(request, () => selfUpdater.getStatus() as unknown as Promise<Record<string, unknown>>, '/api/self-update/status'))
 
-route.post('/self-update/relaunch', async () => {
-  return response.json({ success: true, ...(await selfUpdater.relaunch()) })
-})
+route.post('/self-update/check', (request: Request) =>
+  handleSelfUpdate(request, () => selfUpdater.check() as unknown as Promise<Record<string, unknown>>, '/api/self-update/check'))
+
+route.post('/self-update/install', (request: Request) =>
+  handleSelfUpdate(request, () => selfUpdater.downloadAndInstall() as unknown as Promise<Record<string, unknown>>, '/api/self-update/install'))
+
+route.post('/self-update/relaunch', (request: Request) =>
+  handleSelfUpdate(request, () => selfUpdater.relaunch() as unknown as Promise<Record<string, unknown>>, '/api/self-update/relaunch'))
