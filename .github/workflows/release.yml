@@ -200,9 +200,18 @@ jobs:
   ios:
     name: iOS Companion (.ipa)
     needs: meta
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
+      - name: Select Xcode 26 (iOS 26 SDK)
+        run: |
+          latest_xcode26=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$latest_xcode26" ]; then
+            sudo xcode-select -s "$latest_xcode26/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -E 'iphoneos|macosx' || true
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
