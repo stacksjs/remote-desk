@@ -7,7 +7,7 @@
  * the head partial as `jsonLd`, which emits it raw.
  */
 
-const site = 'https://stacksjs.com'
+const site = 'https://desk.localtunnel.dev'
 
 export interface Crumb {
   name: string

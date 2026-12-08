@@ -312,8 +312,8 @@ const repoUrl = 'https://github.com/stacksjs/remote-desk'
         </article>
         <article class="card">
           <div class="card-icon" aria-hidden="true"><span class="i-f7-device-phone-portrait"></span></div>
-          <h3>Precision Mobile Trackpad</h3>
-          <p>Navigate your Mac from iPhone or Android with a responsive touch trackpad, pinch zoom, macOS Cmd/Opt/Ctrl shortcut keys, and live clipboard push.</p>
+          <h3>Precision Mobile Control</h3>
+          <p>Navigate your Mac from iPhone or Android with a responsive pointer pad (Precise &amp; Fast modes), remote typing, macOS Cmd/Opt/Ctrl shortcut keys, and live clipboard sync.</p>
         </article>
         <article class="card">
           <div class="card-icon" aria-hidden="true"><span class="i-f7-qrcode"></span></div>
@@ -360,7 +360,7 @@ const repoUrl = 'https://github.com/stacksjs/remote-desk'
           <h3>iOS Companion</h3>
           <p>Native iPhone &amp; iPad client with live display view, touch trackpad, macOS shortcut bar, QR scanner, and saved Address Book.</p>
           <div class="card-meta">
-            <span class="mono" style="font-size: 12px; color: var(--muted);">TestFlight · iOS 17+</span>
+            <span class="mono" style="font-size: 12px; color: var(--muted);">TestFlight · iOS 16+</span>
             <a class="btn" href="{{ releasesUrl }}" rel="noreferrer">Get iOS Build</a>
           </div>
         </article>

@@ -8,8 +8,8 @@ A self-hosted remote desktop app for **macOS**, **Web**, **iOS**, and **Android*
 - **Explicit Approval & Unattended PIN**: Approve incoming peers for full control or view-only access, or set a locally stored salted scrypt PIN.
 - **Pixel-Accurate Live Viewer**: Switch stream quality (`Lossless`, `High`, `Balanced`, `Low`), toggle Fit / 1:1 / Fullscreen, send right-click, double-click, and macOS shortcut keys, sync clipboard, and transfer files.
 - **Address Book with Favorites**: Pin frequently accessed Macs to the top, search by name/ID/notes, and reconnect from recent sessions.
-- **Standalone Apple System Settings (`⌘,`)**: Dedicated macOS Settings window with General, Session & Input, Appearance, Permissions & Relay, Software Update (live self-updater), and About panes that sync live across windows.
-- **Companion Native iOS & Android Apps**: Built directly from STX via Craft (`resources/native/mobile/`) with touch trackpad/D-pad, clicks, scroll, remote typing, macOS shortcut bar, Siri Shortcuts, and deep-link invite support.
+- **Standalone Apple System Settings (`⌘,`)**: Dedicated macOS Settings window with General, Appearance, Permissions & Relay, Software Update (live self-updater), and About panes that sync live across windows.
+- **Companion Native iOS & Android Apps**: Built directly from STX via Craft (`resources/native/mobile/`) with precision pointer controls, clicks, scroll, remote typing, macOS shortcut bar, Siri Shortcuts, QR pairing, and Universal/App Link invite support.
 
 ## Quick Start
 

@@ -12,7 +12,7 @@ export default {
 
   drivers: {
     analyticshq: {
-      siteId: env.ANALYTICSHQ_SITE_ID || '8a86df1c2586f23cc6078c89',
+      siteId: env.ANALYTICSHQ_SITE_ID || '',
     },
   },
 } satisfies AnalyticsConfig
