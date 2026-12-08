@@ -31,7 +31,7 @@ for dsym in "$DSYM_DIR"/*.dSYM; do
     continue
   fi
   [ -s "$TMP_GZ" ] || continue
-  curl --fail --silent --show-error \
+  curl --fail --silent --show-error --retry 3 --retry-delay 3 --retry-all-errors --max-time 60 \
     -X POST "${BUGHQ_HOST%/}/api/debug-files?kind=apple" \
     -H "Authorization: Bearer ${BUGHQ_IOS_UPLOAD_TOKEN}" \
     -H "Content-Type: application/gzip" \

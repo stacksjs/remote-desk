@@ -332,6 +332,7 @@ jobs:
 
       - name: Upload iOS dSYMs to BugHQ
         if: steps.archive.outputs.archive_path != '' && steps.flags.outputs.has_bughq == 'true'
+        continue-on-error: true
         env:
           CI_XCODEBUILD_ACTION: archive
           CI_ARCHIVE_PATH: ${{ steps.archive.outputs.archive_path }}
