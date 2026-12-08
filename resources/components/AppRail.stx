@@ -1,8 +1,14 @@
+<script client>
+import type { RemoteDeskStore } from '../functions/desk-api'
+
+const rail = useStore<RemoteDeskStore>('remoteDesk')
+</script>
+
 <aside
   id="app-sidebar"
   class="rail"
   aria-label="Primary navigation"
-  :data-shortcuts-visible="cmdHeld() ? 'true' : null"
+  :data-shortcuts-visible="rail.cmdHeld() ? 'true' : null"
 >
   <div class="rail-sections">
     <button
@@ -10,10 +16,10 @@
       class="rail-item side-row"
       data-rail-item
       data-tone="desk"
-      :data-active="activeTab() === 'desk' ? 'true' : null"
-      :data-scanning="deskHosting() || deskSessionActive() ? 'true' : null"
-      :aria-current="activeTab() === 'desk' ? 'page' : null"
-      @click="selectTab('desk')"
+      :data-active="rail.activeTab() === 'desk' ? 'true' : null"
+      :data-scanning="rail.deskHosting() || rail.deskSessionActive() ? 'true' : null"
+      :aria-current="rail.activeTab() === 'desk' ? 'page' : null"
+      @click="rail.selectTab('desk')"
     >
       <span class="side-tile" aria-hidden="true">
         <span class="i-f7-desktopcomputer"></span>
@@ -28,15 +34,15 @@
       class="rail-item side-row"
       data-rail-item
       data-tone="overview"
-      :data-active="activeTab() === 'addressbook' ? 'true' : null"
-      :aria-current="activeTab() === 'addressbook' ? 'page' : null"
-      @click="selectTab('addressbook')"
+      :data-active="rail.activeTab() === 'addressbook' ? 'true' : null"
+      :aria-current="rail.activeTab() === 'addressbook' ? 'page' : null"
+      @click="rail.selectTab('addressbook')"
     >
       <span class="side-tile" aria-hidden="true">
         <span class="i-f7-rectangle-stack-fill"></span>
       </span>
       <span class="side-label">Address Book</span>
-      <span class="side-count" :show="deskAddressBook().length > 0" :text="deskAddressBook().length"></span>
+      <span class="side-count" :show="rail.deskAddressBook().length > 0" :text="rail.deskAddressBook().length"></span>
       <kbd class="side-shortcut">⌘2</kbd>
     </button>
 
@@ -45,10 +51,10 @@
       class="rail-item side-row"
       data-rail-item
       data-tone="tunnels"
-      :data-active="activeTab() === 'relay' ? 'true' : null"
-      :data-scanning="localRelay().running ? 'true' : null"
-      :aria-current="activeTab() === 'relay' ? 'page' : null"
-      @click="selectTab('relay')"
+      :data-active="rail.activeTab() === 'relay' ? 'true' : null"
+      :data-scanning="rail.localRelay().running ? 'true' : null"
+      :aria-current="rail.activeTab() === 'relay' ? 'page' : null"
+      @click="rail.selectTab('relay')"
     >
       <span class="side-tile" aria-hidden="true">
         <span class="i-f7-antenna-radiowaves-left-right"></span>
@@ -64,31 +70,31 @@
       <button
         type="button"
         class="side-utility"
-        @click="openSettings(updateAvailable() ? 'software-update' : undefined)"
+        @click="rail.openSettings(rail.updateAvailable() ? 'software-update' : undefined)"
       >
         <span class="i-f7-gear-alt-fill" aria-hidden="true"></span>
         <span>Settings</span>
-        <span class="side-update-dot" :show="updateAvailable()" title="Update available" aria-hidden="true"></span>
+        <span class="side-update-dot" :show="rail.updateAvailable()" title="Update available" aria-hidden="true"></span>
         <kbd class="side-shortcut">⌘,</kbd>
       </button>
     </div>
 
     <div class="side-status-card">
       <div class="side-status-row">
-        <span class="side-status-dot" :class="deskHosting() || deskSessionActive() ? 'is-live' : deskBusy() ? 'is-busy' : ''"></span>
-        <span class="side-status-name" :text="deskHosting() ? 'Sharing screen' : 'Standby'"></span>
+        <span class="side-status-dot" :class="rail.deskHosting() || rail.deskSessionActive() ? 'is-live' : rail.deskBusy() ? 'is-busy' : ''"></span>
+        <span class="side-status-name" :text="rail.deskHosting() ? 'Sharing screen' : 'Standby'"></span>
         <button
           type="button"
           class="side-status-btn"
-          :class="deskHosting() ? 'is-on' : ''"
-          :disabled="deskBusy()"
-          @click="toggleDeskHosting()"
-          :text="deskBusy() ? '...' : deskHosting() ? 'Stop' : 'Share'"
+          :class="rail.deskHosting() ? 'is-on' : ''"
+          :disabled="rail.deskBusy()"
+          @click="rail.toggleDeskHosting()"
+          :text="rail.deskBusy() ? '...' : rail.deskHosting() ? 'Stop' : 'Share'"
         ></button>
       </div>
-      <button type="button" class="side-desk-chip" @click="copyDeskId()" title="Copy this Mac's Desk ID">
+      <button type="button" class="side-desk-chip" @click="rail.copyDeskId()" title="Copy this Mac's Desk ID">
         <span class="side-desk-label">Desk ID</span>
-        <span class="side-desk-code" :text="deskFormattedId()"></span>
+        <span class="side-desk-code" :text="rail.deskFormattedId()"></span>
         <span class="i-f7-doc-on-doc side-desk-copy" aria-hidden="true"></span>
       </button>
     </div>

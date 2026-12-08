@@ -150,6 +150,101 @@ export interface DeskApiResponse {
   notes?: string
 }
 
+export interface ReadonlySignal<T> {
+  (): T
+}
+
+export interface WritableSignal<T> extends ReadonlySignal<T> {
+  set: (value: T) => void
+  update: (fn: (value: T) => T) => void
+}
+
+export type TabId = 'desk' | 'addressbook' | 'relay'
+
+export interface RemoteDeskStore {
+  activeTab: WritableSignal<TabId>
+  activeTone: ReadonlySignal<string>
+  activeTitle: ReadonlySignal<string>
+  canGoBack: ReadonlySignal<boolean>
+  canGoForward: ReadonlySignal<boolean>
+  sidebarCollapsed: WritableSignal<boolean>
+  cmdHeld: WritableSignal<boolean>
+  profileMenuOpen: WritableSignal<boolean>
+  updateAvailable: WritableSignal<boolean>
+  localRelay: WritableSignal<LocalRelayStatus>
+  deskBusy: WritableSignal<boolean>
+  relayBusy: WritableSignal<boolean>
+  deskTargetInput: WritableSignal<string>
+  deskPinInput: WritableSignal<string>
+  deskViewOnly: WritableSignal<boolean>
+  addrNameInput: WritableSignal<string>
+  addrIdInput: WritableSignal<string>
+  addrNotesInput: WritableSignal<string>
+  addressQuery: WritableSignal<string>
+  newPinInput: WritableSignal<string>
+  deskRelayInput: WritableSignal<string>
+  deskFrameUrl: WritableSignal<string>
+  viewerFitMode: WritableSignal<'fit' | 'actual'>
+  showPairingQr: WritableSignal<boolean>
+  pairingQrSvg: WritableSignal<string>
+  deskFormattedId: ReadonlySignal<string>
+  deskAlias: ReadonlySignal<string>
+  deskRelayUrl: ReadonlySignal<string>
+  deskHosting: ReadonlySignal<boolean>
+  deskHasPin: ReadonlySignal<boolean>
+  deskPermissions: ReadonlySignal<DeskSystemPermissions>
+  deskDefaultQuality: ReadonlySignal<DeskQuality>
+  deskAddressBook: ReadonlySignal<DeskAddressEntry[]>
+  filteredAddressBook: ReadonlySignal<DeskAddressEntry[]>
+  deskRecentSessions: ReadonlySignal<DeskRecentSession[]>
+  deskPendingIncoming: ReadonlySignal<DeskIncomingRequest | null>
+  deskSession: ReadonlySignal<DeskSessionInfo | null>
+  deskSessionActive: ReadonlySignal<boolean>
+  deskSessionQuality: ReadonlySignal<DeskQuality>
+  deskRelaySummary: ReadonlySignal<string>
+  deskViewerStats: ReadonlySignal<string>
+  selectTab: (tab: TabId) => void
+  goBack: () => void
+  goForward: () => void
+  toggleSidebar: () => void
+  openSettings: (pane?: string) => void
+  toggleProfileMenu: () => void
+  closeProfileMenu: () => void
+  formatDeskCode: (id: string) => string
+  formatDuration: (seconds: number) => string
+  onDeskIdInput: (value: string) => void
+  onAddrIdInput: (value: string) => void
+  copyRelayUrl: () => Promise<void>
+  toggleViewerFit: () => void
+  toggleFullscreenViewer: () => void
+  togglePairingQr: () => Promise<void>
+  toggleDeskHosting: () => Promise<void>
+  toggleLocalRelay: () => Promise<void>
+  copyDeskId: () => Promise<void>
+  openDeskPermission: (kind: 'screen-recording' | 'accessibility') => Promise<void>
+  respondIncoming: (accept: boolean, viewOnly: boolean) => Promise<void>
+  connectToDesk: () => Promise<void>
+  quickConnectAddress: (entry: { id: string, alias?: string }) => Promise<void>
+  disconnectDesk: () => Promise<void>
+  saveAddressEntry: () => Promise<void>
+  copyInviteLink: () => Promise<void>
+  toggleFavoriteAddress: (entry: DeskAddressEntry) => Promise<void>
+  removeAddress: (id: string) => Promise<void>
+  saveUnattendedPin: () => Promise<void>
+  clearUnattendedPin: () => Promise<void>
+  saveDeskRelay: () => Promise<void>
+  setDeskQuality: (quality: DeskQuality) => Promise<void>
+  pushDeskClipboard: () => Promise<void>
+  triggerDeskFilePicker: () => void
+  uploadDeskFile: (event: Event) => Promise<void>
+  onDeskMouseMove: (event: MouseEvent) => void
+  onDeskMouseDown: (event: MouseEvent) => void
+  onDeskMouseUp: (event: MouseEvent) => void
+  onDeskWheel: (event: WheelEvent) => void
+  onDeskKeyDown: (event: KeyboardEvent) => void
+  sendDeskShortcut: (key: string, modifiers: DeskKeyModifiers) => void
+}
+
 export const MAX_DESKTOP_FILE_BYTES = 20 * 1024 * 1024
 
 export function isActiveSessionState(state?: DeskSessionState | string | null): boolean {

@@ -1,13 +1,19 @@
-<header class="topnav" :data-tone="activeTone()">
+<script client>
+import type { RemoteDeskStore } from '../functions/desk-api'
+
+const topnav = useStore<RemoteDeskStore>('remoteDesk')
+</script>
+
+<header class="topnav" :data-tone="topnav.activeTone()">
   <div class="toolbar-nav">
     <button
       type="button"
       class="toolbar-button"
       aria-label="Toggle Sidebar"
       aria-controls="app-sidebar"
-      :aria-expanded="!sidebarCollapsed() ? 'true' : 'false'"
+      :aria-expanded="!topnav.sidebarCollapsed() ? 'true' : 'false'"
       title="Toggle Sidebar (⌥⌘S)"
-      @click="toggleSidebar()"
+      @click="topnav.toggleSidebar()"
     >
       <span class="i-f7-sidebar-left" aria-hidden="true"></span>
     </button>
@@ -18,8 +24,8 @@
         class="toolbar-button"
         aria-label="Back"
         title="Back (⌘[)"
-        :disabled="!canGoBack()"
-        @click="goBack()"
+        :disabled="!topnav.canGoBack()"
+        @click="topnav.goBack()"
       >
         <span class="i-f7-chevron-left" aria-hidden="true"></span>
       </button>
@@ -28,8 +34,8 @@
         class="toolbar-button"
         aria-label="Forward"
         title="Forward (⌘])"
-        :disabled="!canGoForward()"
-        @click="goForward()"
+        :disabled="!topnav.canGoForward()"
+        @click="topnav.goForward()"
       >
         <span class="i-f7-chevron-right" aria-hidden="true"></span>
       </button>
@@ -37,7 +43,7 @@
   </div>
 
   <div class="toolbar-title" aria-live="polite">
-    <span class="toolbar-crumb-current" :text="activeTitle()"></span>
+    <span class="toolbar-crumb-current" :text="topnav.activeTitle()"></span>
   </div>
 
   <div class="profile" data-profile>
@@ -45,41 +51,41 @@
       type="button"
       class="profile-chip"
       aria-haspopup="menu"
-      :aria-expanded="profileMenuOpen() ? 'true' : 'false'"
-      @click="toggleProfileMenu()"
+      :aria-expanded="topnav.profileMenuOpen() ? 'true' : 'false'"
+      @click="topnav.toggleProfileMenu()"
     >
       <span class="profile-avatar" aria-hidden="true">
         <span class="i-f7-device-laptop"></span>
       </span>
-      <span class="profile-name" :text="deskAlias()"></span>
-      <span class="profile-live-dot" :show="deskHosting() || deskSessionActive()" aria-hidden="true"></span>
+      <span class="profile-name" :text="topnav.deskAlias()"></span>
+      <span class="profile-live-dot" :show="topnav.deskHosting() || topnav.deskSessionActive()" aria-hidden="true"></span>
       <span class="i-f7-chevron-down profile-caret" aria-hidden="true"></span>
     </button>
 
-    <div class="profile-menu" role="menu" :show="profileMenuOpen()">
+    <div class="profile-menu" role="menu" :show="topnav.profileMenuOpen()">
       <div class="profile-menu-head">
-        <span class="profile-menu-title" :text="deskAlias()"></span>
-        <span class="profile-menu-sub" :text="'Desk ID ' + deskFormattedId()"></span>
+        <span class="profile-menu-title" :text="topnav.deskAlias()"></span>
+        <span class="profile-menu-sub" :text="'Desk ID ' + topnav.deskFormattedId()"></span>
       </div>
       <div class="profile-menu-sep" role="separator"></div>
-      <button type="button" class="profile-menu-item" role="menuitem" @click="copyDeskId(); closeProfileMenu()">
+      <button type="button" class="profile-menu-item" role="menuitem" @click="topnav.copyDeskId(); topnav.closeProfileMenu()">
         <span class="i-f7-doc-on-doc" aria-hidden="true"></span>
         <span>Copy Desk ID</span>
       </button>
-      <button type="button" class="profile-menu-item" role="menuitem" @click="toggleDeskHosting(); closeProfileMenu()">
+      <button type="button" class="profile-menu-item" role="menuitem" @click="topnav.toggleDeskHosting(); topnav.closeProfileMenu()">
         <span class="i-f7-desktopcomputer" aria-hidden="true"></span>
-        <span :text="deskHosting() ? 'Stop Sharing Screen' : 'Share This Desk'"></span>
+        <span :text="topnav.deskHosting() ? 'Stop Sharing Screen' : 'Share This Desk'"></span>
       </button>
-      <button type="button" class="profile-menu-item" role="menuitem" @click="toggleLocalRelay(); closeProfileMenu()">
+      <button type="button" class="profile-menu-item" role="menuitem" @click="topnav.toggleLocalRelay(); topnav.closeProfileMenu()">
         <span class="i-f7-antenna-radiowaves-left-right" aria-hidden="true"></span>
-        <span :text="localRelay().running ? 'Stop Local Relay' : 'Start Local Relay'"></span>
+        <span :text="topnav.localRelay().running ? 'Stop Local Relay' : 'Start Local Relay'"></span>
       </button>
       <div class="profile-menu-sep" role="separator"></div>
-      <button type="button" class="profile-menu-item" role="menuitem" @click="openSettings('software-update'); closeProfileMenu()">
+      <button type="button" class="profile-menu-item" role="menuitem" @click="topnav.openSettings('software-update'); topnav.closeProfileMenu()">
         <span class="i-f7-arrow-down-circle-fill" aria-hidden="true"></span>
         <span>Check for Updates…</span>
       </button>
-      <button type="button" class="profile-menu-item" role="menuitem" @click="openSettings(); closeProfileMenu()">
+      <button type="button" class="profile-menu-item" role="menuitem" @click="topnav.openSettings(); topnav.closeProfileMenu()">
         <span class="i-f7-gear-alt-fill" aria-hidden="true"></span>
         <span>Settings…</span>
         <kbd class="profile-menu-kbd">⌘,</kbd>

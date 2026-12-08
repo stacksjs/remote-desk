@@ -46,6 +46,11 @@ describe('Remote Desk Stacks app', () => {
     expect(appHtml).toContain('Relay &amp; Access')
     expect(appHtml).toContain('i-f7-desktopcomputer')
 
+    // Ensure the merged STX page-setup script parses cleanly with zero duplicate bindings
+    const setupMatch = appHtml.match(/<script data-stx-scoped data-stx-page-setup>([\s\S]*?)<\/script>/)
+    expect(setupMatch).toBeTruthy()
+    expect(() => new Function(setupMatch![1]!)).not.toThrow()
+
     const settingsHtml = await renderTemplate(path.join(root, 'resources/views/settings.stx'), {
       injectCSS: true,
       processClientScripts: true,

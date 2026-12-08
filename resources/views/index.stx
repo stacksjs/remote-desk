@@ -434,6 +434,8 @@ const repoUrl = 'https://github.com/stacksjs/remote-desk'
   </footer>
 
   <script client>
+    import { apiPost } from '../functions/desk-api'
+
     const STORAGE_KEY = 'remote-desk-appearance'
     const isDark = state(typeof document !== 'undefined' && document.documentElement.classList.contains('dark'))
     const copied = state(false)
@@ -441,9 +443,9 @@ const repoUrl = 'https://github.com/stacksjs/remote-desk'
     const submitting = state(false)
     const feedback = state('')
     const feedbackTone = state('')
-    let copyTimer = null
+    let copyTimer: ReturnType<typeof setTimeout> | null = null
 
-    function toggleTheme() {
+    function toggleTheme(): void {
       const nextDark = !isDark()
       isDark.set(nextDark)
       if (typeof document !== 'undefined') {
@@ -456,28 +458,20 @@ const repoUrl = 'https://github.com/stacksjs/remote-desk'
       catch {}
     }
 
-    function copyRelay() {
+    function copyRelay(): void {
       const cmd = 'lt desk:relay --port 4443'
-      const finish = () => {
+      const finish = (): void => {
         copied.set(true)
         if (copyTimer) clearTimeout(copyTimer)
         copyTimer = setTimeout(() => copied.set(false), 1800)
       }
       if (navigator.clipboard?.writeText)
-        navigator.clipboard.writeText(cmd).finally(finish)
+        void navigator.clipboard.writeText(cmd).finally(finish)
       else
         finish()
     }
 
-    function readCsrfToken() {
-      try {
-        const match = document.cookie.match(/(?:^|;\s*)X-CSRF-Token=([^;]+)/)
-        return match ? decodeURIComponent(match[1]) : ''
-      }
-      catch { return '' }
-    }
-
-    async function subscribe() {
+    async function subscribe(): Promise<void> {
       const addr = email().trim()
       if (!addr || !addr.includes('@')) {
         feedbackTone.set('err')
@@ -488,16 +482,8 @@ const repoUrl = 'https://github.com/stacksjs/remote-desk'
       feedback.set('')
       feedbackTone.set('')
       try {
-        const csrf = readCsrfToken()
-        const headers = { 'Content-Type': 'application/json' }
-        if (csrf) headers['X-CSRF-Token'] = csrf
-        const res = await fetch('/api/newsletter/subscribe', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ email: addr }),
-        })
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok || data.error) {
+        const data = await apiPost('/api/newsletter/subscribe', { email: addr })
+        if (data.success === false || data.error) {
           feedbackTone.set('err')
           feedback.set(data.error || 'Could not subscribe right now. Please try again.')
         }

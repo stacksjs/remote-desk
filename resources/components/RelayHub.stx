@@ -1,4 +1,10 @@
-<div class="hub" data-tone="tunnels" :show="activeTab() === 'relay'">
+<script client>
+import type { RemoteDeskStore } from '../functions/desk-api'
+
+const relay = useStore<RemoteDeskStore>('remoteDesk')
+</script>
+
+<div class="hub" data-tone="tunnels" :show="relay.activeTab() === 'relay'">
   <section class="hub-stage hub-stage-compact">
     <div class="hub-art">
       <div class="hub-orb" aria-hidden="true">
@@ -11,20 +17,20 @@
         <button
           type="button"
           class="hub-run-button"
-          :class="localRelay().running ? 'is-active' : ''"
-          :disabled="relayBusy()"
-          @click="toggleLocalRelay()"
+          :class="relay.localRelay().running ? 'is-active' : ''"
+          :disabled="relay.relayBusy()"
+          @click="relay.toggleLocalRelay()"
         >
-          <span :class="localRelay().running ? 'i-f7-stop-fill' : 'i-f7-play-fill'" aria-hidden="true"></span>
-          <span :text="relayBusy() ? 'Wait' : localRelay().running ? 'Stop' : 'Start'"></span>
+          <span :class="relay.localRelay().running ? 'i-f7-stop-fill' : 'i-f7-play-fill'" aria-hidden="true"></span>
+          <span :text="relay.relayBusy() ? 'Wait' : relay.localRelay().running ? 'Stop' : 'Start'"></span>
         </button>
-        <span class="hub-run-caption" :text="localRelay().running ? 'Relay active' : 'Run local relay'"></span>
+        <span class="hub-run-caption" :text="relay.localRelay().running ? 'Relay active' : 'Run local relay'"></span>
       </div>
     </div>
 
     <div class="hub-intro">
       <h1 class="hub-name">Relay &amp; Access</h1>
-      <p class="hub-headline" :text="localRelay().running ? 'Local relay on :' + localRelay().port : 'Zero-storage signaling'"></p>
+      <p class="hub-headline" :text="relay.localRelay().running ? 'Local relay on :' + relay.localRelay().port : 'Zero-storage signaling'"></p>
       <p class="hub-lede">
         Run a built-in WebSocket relay on this Mac or connect through your own self-hosted localtunnels server. No screen frames or credentials are ever stored.
       </p>
@@ -35,20 +41,20 @@
     <section class="hub-panel">
       <header class="hub-panel-head">
         <h2 class="hub-panel-title">Unattended Access &amp; Permissions</h2>
-        <span class="hub-panel-aside" :text="deskHasPin() ? 'PIN enabled' : 'Approval only'"></span>
+        <span class="hub-panel-aside" :text="relay.deskHasPin() ? 'PIN enabled' : 'Approval only'"></span>
       </header>
 
       <div class="hub-panel-body">
-        <form class="glass-form-row" @submit.prevent="saveUnattendedPin()">
+        <form class="glass-form-row" @submit.prevent="relay.saveUnattendedPin()">
           <input
             type="password"
             class="glass-input"
             placeholder="Set unattended PIN (4+ characters)"
-            :value="newPinInput()"
-            @input="newPinInput.set($event.target.value)"
+            :value="relay.newPinInput()"
+            @input="relay.newPinInput.set($event.target.value)"
           />
           <button type="submit" class="hub-panel-button">Set PIN</button>
-          <button type="button" class="hub-panel-link" :show="deskHasPin()" @click="clearUnattendedPin()">Clear</button>
+          <button type="button" class="hub-panel-link" :show="relay.deskHasPin()" @click="relay.clearUnattendedPin()">Clear</button>
         </form>
 
         <p class="hub-panel-note">
@@ -58,11 +64,11 @@
         <div class="hub-info-card">
           <div class="hub-info-line">
             <span class="hub-info-label">Screen Recording</span>
-            <button type="button" class="hub-panel-link" @click="openDeskPermission('screen-recording')" :text="deskPermissions().screenRecording ? 'Granted' : 'Open Settings'"></button>
+            <button type="button" class="hub-panel-link" @click="relay.openDeskPermission('screen-recording')" :text="relay.deskPermissions().screenRecording ? 'Granted' : 'Open Settings'"></button>
           </div>
           <div class="hub-info-line">
             <span class="hub-info-label">Accessibility Input</span>
-            <button type="button" class="hub-panel-link" @click="openDeskPermission('accessibility')" :text="deskPermissions().accessibility ? 'Granted' : 'Open Settings'"></button>
+            <button type="button" class="hub-panel-link" @click="relay.openDeskPermission('accessibility')" :text="relay.deskPermissions().accessibility ? 'Granted' : 'Open Settings'"></button>
           </div>
         </div>
       </div>
@@ -72,40 +78,40 @@
       <header class="hub-panel-head">
         <h2 class="hub-panel-title">Relay &amp; Mobile Invite</h2>
         <div class="hub-panel-actions">
-          <button type="button" class="hub-panel-link" @click="togglePairingQr()" :text="showPairingQr() ? 'Hide QR' : 'Pair QR'"></button>
-          <button type="button" class="hub-panel-link" @click="copyInviteLink()">Invite Link</button>
-          <button type="button" class="hub-panel-link" @click="copyRelayUrl()">Copy Relay</button>
+          <button type="button" class="hub-panel-link" @click="relay.togglePairingQr()" :text="relay.showPairingQr() ? 'Hide QR' : 'Pair QR'"></button>
+          <button type="button" class="hub-panel-link" @click="relay.copyInviteLink()">Invite Link</button>
+          <button type="button" class="hub-panel-link" @click="relay.copyRelayUrl()">Copy Relay</button>
         </div>
       </header>
 
       <div class="hub-panel-body">
-        <div class="pairing-box" :show="showPairingQr() && Boolean(pairingQrSvg())">
-          <div class="pairing-qr" aria-label="Mobile pairing QR code" :html="pairingQrSvg()"></div>
+        <div class="pairing-box" :show="relay.showPairingQr() && Boolean(relay.pairingQrSvg())">
+          <div class="pairing-qr" aria-label="Mobile pairing QR code" :html="relay.pairingQrSvg()"></div>
           <p class="hub-panel-note">Scan from Remote Desk on iPhone or Android to prefill this Mac's Desk ID and relay.</p>
         </div>
 
-        <div class="hub-stats-row" :show="!showPairingQr()">
+        <div class="hub-stats-row" :show="!relay.showPairingQr()">
           <div class="hub-stat">
-            <span class="hub-stat-value" :text="localRelay().running ? 'Running' : 'Standby'"></span>
+            <span class="hub-stat-value" :text="relay.localRelay().running ? 'Running' : 'Standby'"></span>
             <span class="hub-stat-label">Local relay</span>
           </div>
           <div class="hub-stat">
-            <span class="hub-stat-value mono-num" :text="String(localRelay().onlineHosts || 0)"></span>
+            <span class="hub-stat-value mono-num" :text="String(relay.localRelay().onlineHosts || 0)"></span>
             <span class="hub-stat-label">Online hosts</span>
           </div>
           <div class="hub-stat">
-            <span class="hub-stat-value mono-num" :text="String(localRelay().activeSessions || 0)"></span>
+            <span class="hub-stat-value mono-num" :text="String(relay.localRelay().activeSessions || 0)"></span>
             <span class="hub-stat-label">Active sessions</span>
           </div>
         </div>
 
-        <form class="glass-form-row" @submit.prevent="saveDeskRelay()">
+        <form class="glass-form-row" @submit.prevent="relay.saveDeskRelay()">
           <input
             type="text"
             class="glass-input mono-num"
             placeholder="wss://relay.desk.localtunnel.dev/desk/ws"
-            :value="deskRelayInput()"
-            @input="deskRelayInput.set($event.target.value)"
+            :value="relay.deskRelayInput()"
+            @input="relay.deskRelayInput.set($event.target.value)"
           />
           <button type="submit" class="hub-panel-button">Save Relay</button>
         </form>

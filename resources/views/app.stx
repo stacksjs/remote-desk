@@ -1048,27 +1048,6 @@
   </style>
 </head>
 <body>
-  <div class="app-chrome">
-    <div class="app-body" :data-tone="activeTone()">
-      <AppRail />
-      <div class="app-column">
-        <AppTopNav />
-        <main class="main" data-stx-content>
-          <DeskHub />
-          <AddressBookHub />
-          <RelayHub />
-        </main>
-      </div>
-    </div>
-  </div>
-
-  <div class="toast-area" :show="Boolean(toastMessage())" aria-live="polite">
-    <div class="toast-pill">
-      <span class="i-f7-checkmark-circle-fill" aria-hidden="true"></span>
-      <span :text="toastMessage()"></span>
-    </div>
-  </div>
-
   <script client>
     import type {
       DeskAddressEntry,
@@ -1076,6 +1055,8 @@
       DeskQuality,
       DeskSnapshot,
       LocalRelayStatus,
+      RemoteDeskStore,
+      TabId,
     } from '../functions/desk-api'
     import {
       apiGet,
@@ -1092,8 +1073,6 @@
       isActiveSessionState,
       isValidRelayUrlClient,
     } from '../functions/desk-api'
-
-    type TabId = 'desk' | 'addressbook' | 'relay'
 
     interface CraftGlobal {
       craft?: {
@@ -1960,6 +1939,111 @@
         if (settingsChannel) { try { settingsChannel.close() } catch {} }
       })
     })
+
+    defineStore<RemoteDeskStore>('remoteDesk', () => ({
+      activeTab,
+      activeTone,
+      activeTitle,
+      canGoBack,
+      canGoForward,
+      sidebarCollapsed,
+      cmdHeld,
+      profileMenuOpen,
+      updateAvailable,
+      localRelay,
+      deskBusy,
+      relayBusy,
+      deskTargetInput,
+      deskPinInput,
+      deskViewOnly,
+      addrNameInput,
+      addrIdInput,
+      addrNotesInput,
+      addressQuery,
+      newPinInput,
+      deskRelayInput,
+      deskFrameUrl,
+      viewerFitMode,
+      showPairingQr,
+      pairingQrSvg,
+      deskFormattedId,
+      deskAlias,
+      deskRelayUrl,
+      deskHosting,
+      deskHasPin,
+      deskPermissions,
+      deskDefaultQuality,
+      deskAddressBook,
+      filteredAddressBook,
+      deskRecentSessions,
+      deskPendingIncoming,
+      deskSession,
+      deskSessionActive,
+      deskSessionQuality,
+      deskRelaySummary,
+      deskViewerStats,
+      selectTab,
+      goBack,
+      goForward,
+      toggleSidebar,
+      openSettings,
+      toggleProfileMenu,
+      closeProfileMenu,
+      formatDeskCode,
+      formatDuration,
+      onDeskIdInput,
+      onAddrIdInput,
+      copyRelayUrl,
+      toggleViewerFit,
+      toggleFullscreenViewer,
+      togglePairingQr,
+      toggleDeskHosting,
+      toggleLocalRelay,
+      copyDeskId,
+      openDeskPermission,
+      respondIncoming,
+      connectToDesk,
+      quickConnectAddress,
+      disconnectDesk,
+      saveAddressEntry,
+      copyInviteLink,
+      toggleFavoriteAddress,
+      removeAddress,
+      saveUnattendedPin,
+      clearUnattendedPin,
+      saveDeskRelay,
+      setDeskQuality,
+      pushDeskClipboard,
+      triggerDeskFilePicker,
+      uploadDeskFile,
+      onDeskMouseMove,
+      onDeskMouseDown,
+      onDeskMouseUp,
+      onDeskWheel,
+      onDeskKeyDown,
+      sendDeskShortcut,
+    }))
   </script>
+
+  <div class="app-chrome">
+    <div class="app-body" :data-tone="activeTone()">
+      <AppRail />
+      <div class="app-column">
+        <AppTopNav />
+        <main class="main" data-stx-content>
+          <DeskHub />
+          <AddressBookHub />
+          <RelayHub />
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-area" :show="Boolean(toastMessage())" aria-live="polite">
+    <div class="toast-pill">
+      <span class="i-f7-checkmark-circle-fill" aria-hidden="true"></span>
+      <span :text="toastMessage()"></span>
+    </div>
+  </div>
 </body>
 </html>
