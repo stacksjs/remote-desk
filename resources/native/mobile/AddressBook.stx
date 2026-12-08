@@ -1,8 +1,5 @@
-<script server>
-const SLOTS = [0, 1, 2, 3, 4, 5, 6, 7]
-</script>
-
 <script client>
+import type { SavedDesk } from './desk-client'
 import {
   formatDeskId,
   isValidDeskId,
@@ -12,25 +9,30 @@ import {
   readDefaultViewOnly,
   readSavedDesks,
   removeSavedDesk,
-  setPendingConnectTarget,
+  subscribeSavedDesks,
   triggerHaptic,
   upsertSavedDesk,
 } from './desk-client'
 
-const desks = state(readSavedDesks())
+const desks = state<SavedDesk[]>(readSavedDesks())
 const newId = state('')
 const newAlias = state('')
 const feedback = state('')
 
 onMount(() => {
   desks.set(readSavedDesks())
+  const stop = subscribeSavedDesks(next => desks.set(next))
+  return () => stop()
 })
 
-const readEventText = (e: any) => typeof e === 'string' ? e : (e?.value ?? e?.text ?? e?.target?.value ?? '')
-const onIdChange = (e: any) => { newId.set(formatDeskId(readEventText(e))) }
-const onAliasChange = (e: any) => { newAlias.set(String(readEventText(e))) }
+const readEventText = (e: unknown): string => {
+  const obj = e as { value?: string, text?: string, target?: { value?: string } } | null
+  return typeof e === 'string' ? e : String(obj?.value ?? obj?.text ?? obj?.target?.value ?? '')
+}
+const onIdChange = (e: unknown): void => { newId.set(formatDeskId(readEventText(e))) }
+const onAliasChange = (e: unknown): void => { newAlias.set(readEventText(e)) }
 
-const addEntry = () => {
+const addEntry = (): void => {
   const id = normalizeDeskId(newId())
   if (!isValidDeskId(id)) {
     feedback.set('Enter a full 9-digit Desk ID')
@@ -48,13 +50,8 @@ const addEntry = () => {
   feedback.set(`Added ${formatDeskId(id)}`)
 }
 
-const entryAt = (idx: number) => desks()[idx] ?? null
-
-const connectEntry = (idx: number) => {
-  const entry = entryAt(idx)
-  if (!entry) return
+const connectEntry = (entry: SavedDesk): void => {
   triggerHaptic('medium')
-  setPendingConnectTarget({ id: entry.id, relayUrl: entry.relayUrl })
   mobileDesk.connect({
     targetDeskId: entry.id,
     relayUrl: entry.relayUrl || readDefaultRelay(),
@@ -62,14 +59,12 @@ const connectEntry = (idx: number) => {
   })
   feedback.set(`Connecting to ${entry.alias}…`)
   try {
-    ;(globalThis as any).craft?.navigation?.switchTab?.('/')
+    ;(globalThis as unknown as { craft?: { navigation?: { switchTab?: (id: string) => void } } }).craft?.navigation?.switchTab?.('/')
   }
   catch {}
 }
 
-const deleteEntry = (idx: number) => {
-  const entry = entryAt(idx)
-  if (!entry) return
+const deleteEntry = (entry: SavedDesk): void => {
   triggerHaptic('selection')
   desks.set(removeSavedDesk(entry.id))
   feedback.set(`Removed ${entry.alias}`)
@@ -78,60 +73,56 @@ const deleteEntry = (idx: number) => {
 
 <view class="flex-1 bg-gray-100 dark:bg-black">
   <scroll-view class="flex-1 px-4">
-    <text class="px-1 pb-2 pt-4 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Add a Mac</text>
-    <view class="overflow-hidden rounded-2xl bg-white dark:bg-gray-900">
+    <text class="pb-2 pt-4 px-1 text-gray-500 text-xs tracking-wide uppercase dark:text-gray-400">Add a Mac</text>
+    <view class="overflow-hidden bg-white dark:bg-gray-900 rounded-2xl">
       <view class="px-4 py-3">
         <text-input
-          class="rounded-xl bg-gray-100 px-3 py-2 text-sm text-gray-900 dark:bg-gray-800 dark:text-gray-50"
+          class="px-3 py-2 text-gray-900 text-sm dark:text-gray-50 bg-gray-100 dark:bg-gray-800 rounded-xl"
           placeholder="Label (e.g. MacBook Pro)"
           :value="newAlias()"
           @change="onAliasChange"
         ></text-input>
       </view>
-      <view class="border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+      <view class="px-4 py-3 border-gray-200 border-t dark:border-gray-800">
         <text-input
-          class="rounded-xl bg-gray-100 px-3 py-2 text-sm font-semibold text-gray-900 dark:bg-gray-800 dark:text-gray-50"
+          class="px-3 py-2 font-semibold text-gray-900 text-sm dark:text-gray-50 bg-gray-100 dark:bg-gray-800 rounded-xl"
           placeholder="9-digit Desk ID"
           :value="newId()"
           @change="onIdChange"
         ></text-input>
       </view>
-      <view class="border-t border-gray-200 px-4 py-3 dark:border-gray-800">
-        <a class="items-center rounded-xl bg-teal-600 py-2.5" @click="addEntry">
-          <text class="text-sm font-semibold text-white">Save to Address Book</text>
+      <view class="px-4 py-3 border-gray-200 border-t dark:border-gray-800">
+        <a class="items-center py-2.5 bg-teal-600 rounded-xl" @click="addEntry">
+          <text class="font-semibold text-sm text-white">Save to Address Book</text>
         </a>
       </view>
     </view>
 
     @if(feedback())
-      <view class="mt-3 rounded-2xl border border-teal-300 bg-teal-50 p-3 dark:border-teal-800 dark:bg-teal-950">
-        <text class="text-xs text-teal-800 dark:text-teal-200" :text="feedback()"></text>
+      <view class="mt-3 p-3 bg-teal-50 dark:bg-teal-950 border border-teal-300 rounded-2xl dark:border-teal-800">
+        <text class="text-teal-800 text-xs dark:text-teal-200" :text="feedback()"></text>
       </view>
     @endif
 
-    <text class="px-1 pb-2 pt-5 text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">Saved Computers</text>
-    <view class="mb-8 overflow-hidden rounded-2xl bg-white dark:bg-gray-900">
+    <text class="pb-2 pt-5 px-1 text-gray-500 text-xs tracking-wide uppercase dark:text-gray-400">Saved Computers</text>
+    <view class="overflow-hidden mb-8 bg-white dark:bg-gray-900 rounded-2xl">
       @if(desks().length === 0)
         <view class="px-4 py-5">
-          <text class="text-sm text-gray-500 dark:text-gray-400">No saved computers yet. Add a 9-digit Desk ID above for one-tap access.</text>
+          <text class="text-gray-500 text-sm dark:text-gray-400">No saved computers yet. Add a 9-digit Desk ID above for one-tap access.</text>
         </view>
       @endif
-      @foreach(SLOTS as idx)
-        @if(entryAt({{ idx }}))
-          <view class="flex-row items-center gap-3 border-t border-gray-200 px-4 py-3 dark:border-gray-800">
-            <a class="flex-1" @click="connectEntry({{ idx }})">
-              <text class="text-base font-medium text-gray-900 dark:text-gray-100" :text="entryAt({{ idx }})?.alias || ''"></text>
-              <text class="pt-0.5 text-xs text-gray-500 dark:text-gray-400" :text="formatDeskId(entryAt({{ idx }})?.id || '')"></text>
-            </a>
-            <a class="rounded-lg bg-teal-600 px-3 py-1.5" @click="connectEntry({{ idx }})">
-              <text class="text-xs font-semibold text-white">Connect</text>
-            </a>
-            <a class="rounded-lg bg-gray-200 px-2.5 py-1.5 dark:bg-gray-800" @click="deleteEntry({{ idx }})">
-              <text class="text-xs text-gray-600 dark:text-gray-300">Remove</text>
-            </a>
-          </view>
-        @endif
-      @endforeach
+      <view class="flex-row gap-3 items-center px-4 py-3 border-gray-200 border-t dark:border-gray-800" :for="entry in desks()" :key="entry.id">
+        <a class="flex-1" @click="connectEntry(entry)">
+          <text class="font-medium text-base text-gray-900 dark:text-gray-100" :text="entry.alias"></text>
+          <text class="pt-0.5 text-gray-500 text-xs dark:text-gray-400" :text="formatDeskId(entry.id)"></text>
+        </a>
+        <a class="px-3 py-1.5 bg-teal-600 rounded-lg" @click="connectEntry(entry)">
+          <text class="font-semibold text-white text-xs">Connect</text>
+        </a>
+        <a class="px-2.5 py-1.5 bg-gray-200 dark:bg-gray-800 rounded-lg" @click="deleteEntry(entry)">
+          <text class="text-gray-600 text-xs dark:text-gray-300">Remove</text>
+        </a>
+      </view>
     </view>
   </scroll-view>
 </view>

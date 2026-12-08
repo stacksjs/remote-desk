@@ -130,6 +130,7 @@ const remoteDeskMobile = {
       deepLinks: true,
       keepAwake: true,
       localNetwork: true,
+      qrScanner: true,
       share: true,
     },
   },
