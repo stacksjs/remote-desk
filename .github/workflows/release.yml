@@ -178,7 +178,17 @@ jobs:
           cp -R "$app_path" "$staging/"
           ln -s /Applications "$staging/Applications"
           dmg_mb=$(du -sm "$staging" | awk '{print $1 + 64}')
-          hdiutil create -volname "Near ${VERSION}" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"
+          for attempt in 1 2 3 4 5; do
+            rm -f "$dmg_out"
+            if hdiutil create -volname "Near ${VERSION}" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "hdiutil create failed after 5 attempts" >&2
+              exit 1
+            fi
+            sleep $((attempt * 3))
+          done
           if [ -n "$sign_id" ]; then
             codesign --force --timestamp --sign "$sign_id" "$dmg_out"
           fi
