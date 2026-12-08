@@ -103,7 +103,7 @@ jobs:
 
       - name: Checkout
         if: steps.check.outputs.configured == 'true'
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
         with:
           # The exact commit CI approved, not whatever main points at now.
           ref: ${{ github.event.workflow_run.head_sha || github.ref }}
@@ -164,13 +164,14 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           COPYFILE_DISABLE: '1'
 
-      - name: Verify live site and API health
+      - name: Verify live site, API, and relay health
         id: smoke
         if: steps.check.outputs.configured == 'true'
         run: |
           curl --fail --silent --show-error https://desk.localtunnel.dev/ >/dev/null
           curl --fail --silent --show-error https://desk.localtunnel.dev/privacy >/dev/null
           curl --fail --silent --show-error https://desk.localtunnel.dev/api/health | grep -q '"ok":true'
+          curl --fail --silent --show-error https://relay.desk.localtunnel.dev/health >/dev/null
 
       # A deploy that failed half way must not leave the half it finished live.
       #
@@ -184,7 +185,7 @@ jobs:
       #
       # Needs @stacksjs/ts-cloud 0.16.34 or newer for --all and --only-if-live.
       - name: Roll back what this deploy made live
-        if: failure() && steps.deploy.outcome == 'failure'
+        if: failure() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure')
         run: |
           ./buddy deploy:rollback --env ${{ github.event.inputs.environment || 'production' }} --all --only-if-live "$GITHUB_SHA" || echo "::error::The rollback did not complete; check which release each site serves."
           echo "::error::Deploy of ${GITHUB_SHA::7} failed; sites it had switched were rolled back."

@@ -1,7 +1,8 @@
-import { gunzipSync } from 'node:zlib'
 import { copyFileSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { parseArgs } from 'node:util'
+import { gunzipSync } from 'node:zlib'
 import { print } from '@stacksjs/cli/output'
 import { androidSigningValue, withAndroidReleaseSigning } from '../app/Support/androidSigning'
 import { androidReleasePlan, mobileReleaseComponents, withPairedMobileVersion } from '../app/Support/mobileRelease'
@@ -9,13 +10,19 @@ import pkg from '../package.json'
 
 const root = process.cwd()
 const componentEnv = mobileReleaseComponents(root, process.env)
-const args = process.argv.slice(2)
+const { values: flags, positionals } = parseArgs({
+  args: process.argv.slice(2),
+  options: {
+    version: { type: 'string' },
+    build: { type: 'string' },
+    check: { type: 'boolean', default: false },
+  },
+  allowPositionals: true,
+})
 
-const versionFlagIdx = args.indexOf('--version')
-const buildFlagIdx = args.indexOf('--build')
-const directVersion = versionFlagIdx !== -1 ? args[versionFlagIdx + 1] : undefined
-const directBuild = buildFlagIdx !== -1 ? Number(args[buildFlagIdx + 1]) : undefined
-const requested = args.find(arg => !arg.startsWith('--') && arg !== directVersion && arg !== String(directBuild))
+const directVersion = flags.version
+const directBuild = flags.build !== undefined ? Number(flags.build) : undefined
+const requested = positionals[0]
 
 const release = requested
   ? androidReleasePlan(root, requested)
@@ -32,7 +39,7 @@ const paired = withPairedMobileVersion({ ios: { version: release.version, buildN
 if (paired.ios.version !== release.version || paired.android.versionCode !== number)
   throw new Error('Environment overrides do not match the release identity')
 
-if (args.includes('--check')) {
+if (flags.check) {
   print(JSON.stringify(release, null, 2))
   process.exit(0)
 }
@@ -107,7 +114,7 @@ await withAndroidReleaseSigning(root, async (signingEnv) => {
       throw new Error('Could not inspect native asset')
     const bytes = extracted.stdout
     const body = (bytes[0] === 0x1F && bytes[1] === 0x8B ? gunzipSync(bytes) : bytes).toString('utf8')
-    if (privateValues.some(value => body.includes(value)) || body.includes('x25519-private:'))
+    if (privateValues.some(value => body.includes(value)) || /x25519-private:|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/.test(body))
       throw new Error('Signing material appeared in native client assets')
   }
 

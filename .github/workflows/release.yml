@@ -143,25 +143,40 @@ jobs:
           set -euo pipefail
           mkdir -p release-macos
           app_path=$(find storage/framework/desktop/webview -maxdepth 3 -name '*.app' -type d | head -n 1)
-          if [ -n "$app_path" ]; then
-            zip_out="release-macos/Remote-Desk-${VERSION}-darwin-arm64.zip"
-            dmg_out="release-macos/Remote-Desk-${VERSION}-darwin-arm64.dmg"
+          if [ -z "$app_path" ]; then
+            echo "::error::No macOS .app bundle found under storage/framework/desktop/webview" >&2
+            exit 1
+          fi
+          arch=$(uname -m)
+          case "$arch" in
+            arm64|aarch64) arch="arm64" ;;
+            x86_64) arch="x64" ;;
+          esac
+          zip_out="release-macos/Remote-Desk-${VERSION}-darwin-${arch}.zip"
+          dmg_out="release-macos/Remote-Desk-${VERSION}-darwin-${arch}.dmg"
+          sign_id="${SIGN_ID:-${APPLE_SIGNING_IDENTITY:-}}"
+
+          ditto -c -k --keepParent "$app_path" "$zip_out"
+          if [ "$HAS_NOTARY" = "true" ] && [ -n "$sign_id" ]; then
+            xcrun notarytool submit "$zip_out" --keychain-profile remotedesk-notary --wait
+            xcrun stapler staple "$app_path"
+            rm -f "$zip_out"
             ditto -c -k --keepParent "$app_path" "$zip_out"
-            staging="$RUNNER_TEMP/dmg-stage"
-            rm -rf "$staging"
-            mkdir -p "$staging"
-            cp -R "$app_path" "$staging/"
-            ln -s /Applications "$staging/Applications"
-            dmg_mb=$(du -sm "$staging" | awk '{print $1 + 64}')
-            hdiutil create -volname "Remote Desk" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"
-            sign_id="${SIGN_ID:-${APPLE_SIGNING_IDENTITY:-}}"
-            if [ -n "$sign_id" ]; then
-              codesign --force --timestamp --sign "$sign_id" "$dmg_out"
-            fi
-            if [ "$HAS_NOTARY" = "true" ] && [ -n "$sign_id" ]; then
-              xcrun notarytool submit "$dmg_out" --keychain-profile remotedesk-notary --wait
-              xcrun stapler staple "$dmg_out"
-            fi
+          fi
+
+          staging="$RUNNER_TEMP/dmg-stage"
+          rm -rf "$staging"
+          mkdir -p "$staging"
+          cp -R "$app_path" "$staging/"
+          ln -s /Applications "$staging/Applications"
+          dmg_mb=$(du -sm "$staging" | awk '{print $1 + 64}')
+          hdiutil create -volname "Remote Desk" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"
+          if [ -n "$sign_id" ]; then
+            codesign --force --timestamp --sign "$sign_id" "$dmg_out"
+          fi
+          if [ "$HAS_NOTARY" = "true" ] && [ -n "$sign_id" ]; then
+            xcrun notarytool submit "$dmg_out" --keychain-profile remotedesk-notary --wait
+            xcrun stapler staple "$dmg_out"
           fi
           find storage/framework/desktop-dmg storage/framework/desktop-dist -maxdepth 2 \( -name '*.dmg' -o -name 'update.json' -o -name '*.zip' \) -exec cp {} release-macos/ \; 2>/dev/null || true
           ls -la release-macos
@@ -171,7 +186,7 @@ jobs:
         with:
           name: release-macos
           path: release-macos/*
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
 
   ios:
@@ -321,7 +336,7 @@ jobs:
           release-app-store-build-number: ${{ needs.meta.outputs.build_number }}
           release-app-store-validate-only: 'false'
           release-app-store-testflight-group: Internal Testers
-          release-app-store-testers: chris@stacksjs.com,chrisbreuer93@gmail.com
+          release-app-store-testers: ${{ secrets.TESTFLIGHT_INTERNAL_TESTERS || vars.TESTFLIGHT_INTERNAL_TESTERS || '' }}
           release-app-store-whats-new: 'Remote Desk ${{ needs.meta.outputs.version }} (build ${{ needs.meta.outputs.build_number }})'
           release-app-store-api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           release-app-store-issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -333,7 +348,7 @@ jobs:
         with:
           name: release-ios
           path: build/ios/*
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
 
   android:
@@ -382,6 +397,12 @@ jobs:
       - name: Install Dependencies
         run: bun install --frozen-lockfile
 
+      - name: Verify mobile observability wiring
+        if: steps.flags.outputs.has_signing == 'true'
+        run: bun scripts/check-observability.ts --mobile
+        env:
+          DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+
       - name: Build signed Android APK and AAB
         id: build
         if: steps.flags.outputs.has_signing == 'true'
@@ -424,7 +445,7 @@ jobs:
         with:
           name: release-android
           path: build/android/*
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
 
   publish:
