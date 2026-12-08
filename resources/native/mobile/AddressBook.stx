@@ -59,7 +59,13 @@ const connectEntry = (entry: SavedDesk): void => {
   })
   feedback.set(`Connecting to ${entry.alias}…`)
   try {
-    ;(globalThis as unknown as { craft?: { navigation?: { switchTab?: (id: string) => void } } }).craft?.navigation?.switchTab?.('/')
+    const nav = (globalThis as unknown as {
+      craft?: { navigation?: { open?: (path: string) => unknown, switchTab?: (id: string) => void } }
+    }).craft?.navigation
+    if (nav?.open)
+      nav.open('/')
+    else
+      nav?.switchTab?.('/')
   }
   catch {}
 }

@@ -182,4 +182,38 @@ describe('MobileDeskClient <-> DeskManager E2E protocol', () => {
     await waitFor(() => mobile.snapshot().state === 'error')
     expect(mobile.snapshot().error).toContain('Connection lost')
   })
+
+  it('supports direct tapAt coordinates, display switching, and remotedesk.app Universal Links', async () => {
+    const universal = parseInviteUrl('https://remotedesk.app/connect/482910374?name=MacBook')
+    expect(universal?.id).toBe('482910374')
+    expect(universal?.alias).toBe('MacBook')
+    expect(universal?.isCustomRelay).toBe(false)
+
+    const relay = new HardenedDeskRelay({ host: '127.0.0.1', port: 0 })
+    relay.start()
+    cleanups.push(() => relay.stop())
+    const relayUrl = `ws://127.0.0.1:${relay.port}/desk/ws`
+
+    const dir = mkdtempSync(join(tmpdir(), 'rd-mobile-tap-'))
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+
+    const host = new DeskManager({ dataDir: dir, defaultRelayUrl: relayUrl })
+    cleanups.push(() => host.shutdown())
+    host.updateConfig({ alias: 'Tap Mac', relayUrl })
+    host.setUnattendedPin('5678')
+    const started = await host.startHosting()
+
+    const mobile = new MobileDeskClient()
+    cleanups.push(() => mobile.disconnect())
+    mobile.connect({ targetDeskId: started.desk.deskId, relayUrl, pin: '5678' })
+    await waitFor(() => mobile.snapshot().state === 'connected')
+
+    mobile.tapAt(0.25, 0.75)
+    expect(mobile.snapshot().cursorX).toBe(0.25)
+    expect(mobile.snapshot().cursorY).toBe(0.75)
+    expect(mobile.snapshot().lastAction).toBe('Tap click')
+
+    mobile.setDisplay(1)
+    expect(mobile.snapshot().lastAction).toBe('Display 1')
+  })
 })

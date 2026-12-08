@@ -48,16 +48,27 @@ const applyInvite = (url: string): boolean => {
   return true
 }
 
+const extractDeepLinkUrl = (payload: unknown): string => {
+  if (typeof payload === 'string')
+    return payload
+  const obj = payload as { url?: string } | null
+  return typeof obj?.url === 'string' ? obj.url : ''
+}
+
 const scanInviteQr = (): void => {
   triggerHaptic('selection')
   try {
-    const scanner = (globalThis as unknown as { craft?: { qrScanner?: { scan?: () => Promise<unknown> } } }).craft?.qrScanner
+    const scanner = (globalThis as unknown as {
+      craft?: { qrScanner?: { scan?: (options?: Record<string, unknown>) => Promise<unknown> } }
+    }).craft?.qrScanner
     if (!scanner?.scan) {
       notice.set('Open Camera on your phone and scan the QR code shown in Remote Desk on macOS.')
       return
     }
     void Promise.resolve(scanner.scan()).then((result) => {
-      const obj = result as { value?: string, data?: string } | null
+      const obj = result as { value?: string, data?: string, cancelled?: boolean } | null
+      if (obj?.cancelled)
+        return
       const value = typeof result === 'string' ? result : (obj?.value || obj?.data || '')
       if (value && !applyInvite(value))
         notice.set('That QR code is not a valid Remote Desk invite.')
@@ -96,15 +107,26 @@ onMount(() => {
     const deepLinks = (globalThis as unknown as {
       craft?: {
         deepLinks?: {
-          initial?: () => Promise<string | null>
-          onLink?: (cb: (u: string) => void) => (() => void) | void
+          getInitialURL?: () => Promise<string | { url?: string } | null>
+          initial?: () => Promise<string | { url?: string } | null>
+          onLink?: (cb: (payload: string | { url?: string }) => void) => (() => void) | void
         }
       }
     }).craft?.deepLinks
-    if (deepLinks?.initial)
-      void Promise.resolve(deepLinks.initial()).then(u => u && applyInvite(u))
+    const initialFn = deepLinks?.getInitialURL ?? deepLinks?.initial
+    if (initialFn) {
+      void Promise.resolve(initialFn()).then((payload) => {
+        const url = extractDeepLinkUrl(payload)
+        if (url)
+          applyInvite(url)
+      })
+    }
     if (deepLinks?.onLink) {
-      const unsub = deepLinks.onLink(u => applyInvite(u))
+      const unsub = deepLinks.onLink((payload) => {
+        const url = extractDeepLinkUrl(payload)
+        if (url)
+          applyInvite(url)
+      })
       if (typeof unsub === 'function')
         stopDeepLinks = unsub
     }
@@ -200,6 +222,40 @@ const saveToAddressBook = (): void => {
 const chooseQuality = (q: MobileDeskQuality): void => {
   triggerHaptic('selection')
   mobileDesk.setQuality(q)
+}
+
+const activeDisplay = state(1)
+const switchDisplay = (display: number): void => {
+  triggerHaptic('selection')
+  activeDisplay.set(display)
+  mobileDesk.setDisplay(display)
+}
+
+const onFrameTap = (e: unknown): void => {
+  if (!canControl())
+    return
+  const raw = e as {
+    nativeEvent?: { normalizedX?: number, normalizedY?: number, x?: number, y?: number, width?: number, height?: number }
+    normalizedX?: number
+    normalizedY?: number
+    x?: number
+    y?: number
+    width?: number
+    height?: number
+  } | null
+  const ev = raw?.nativeEvent ?? raw
+  if (!ev)
+    return
+  let nx = ev.normalizedX
+  let ny = ev.normalizedY
+  if ((typeof nx !== 'number' || typeof ny !== 'number') && typeof ev.x === 'number' && typeof ev.y === 'number' && typeof ev.width === 'number' && typeof ev.height === 'number' && ev.width > 0 && ev.height > 0) {
+    nx = ev.x / ev.width
+    ny = ev.y / ev.height
+  }
+  if (typeof nx === 'number' && typeof ny === 'number') {
+    triggerHaptic('light')
+    mobileDesk.tapAt(nx, ny, 'left')
+  }
 }
 
 const moveUp = (): void => { triggerHaptic('selection'); mobileDesk.moveCursor(0, -1) }
@@ -313,7 +369,7 @@ const keyEnter = (): void => { triggerHaptic('selection'); mobileDesk.sendKey('E
     @if(inSession())
       <view class="overflow-hidden mt-4 bg-black rounded-2xl">
         @if(session().frameDataUrl)
-          <image class="h-56 w-full" :src="session().frameDataUrl"></image>
+          <image class="h-56 w-full" :src="session().frameDataUrl" @click="onFrameTap"></image>
         @endif
         @if(!session().frameDataUrl)
           <view class="items-center justify-center px-6 h-44">
@@ -326,6 +382,12 @@ const keyEnter = (): void => { triggerHaptic('selection'); mobileDesk.sendKey('E
       <view class="flex-row gap-2 mt-3">
         <a class="flex-1 items-center px-4 py-3 bg-red-600 rounded-xl" @click="disconnectDesk">
           <text class="font-semibold text-sm text-white">Disconnect</text>
+        </a>
+        <a
+          class="items-center px-3 py-3 bg-white dark:bg-gray-900 rounded-xl"
+          @click="switchDisplay(activeDisplay() === 1 ? 2 : 1)"
+        >
+          <text class="font-semibold text-gray-900 text-xs dark:text-gray-100" :text="'Display ' + activeDisplay()"></text>
         </a>
         <a class="items-center px-4 py-3 bg-white dark:bg-gray-900 rounded-xl" @click="toggleSpeed">
           <text class="font-semibold text-gray-900 text-xs dark:text-gray-100" :text="session().fastCursor ? 'Fast' : 'Precise'"></text>

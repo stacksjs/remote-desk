@@ -60,7 +60,7 @@ export const DEFAULT_RELAY = 'wss://relay.desk.localtunnel.dev/desk/ws'
 
 const CONNECT_HANDSHAKE_TIMEOUT_MS = 15_000
 const APPROVAL_TIMEOUT_MS = 60_000
-const UNIVERSAL_LINK_HOSTS = new Set(['desk.localtunnel.dev'])
+const UNIVERSAL_LINK_HOSTS = new Set(['desk.localtunnel.dev', 'remotedesk.app', 'www.remotedesk.app'])
 
 interface CraftRuntime {
   platform?: string
@@ -74,13 +74,15 @@ interface CraftRuntime {
   }
   setKeepAwake?: (enabled: boolean) => Promise<unknown>
   deepLinks?: {
-    initial?: () => Promise<string | null>
-    onLink?: (cb: (url: string) => void) => (() => void) | void
+    getInitialURL?: () => Promise<string | { url?: string } | null>
+    initial?: () => Promise<string | { url?: string } | null>
+    onLink?: (cb: (payload: string | { url?: string }) => void) => (() => void) | void
   }
   qrScanner?: {
-    scan?: () => Promise<string | { value?: string, data?: string } | null>
+    scan?: (options?: Record<string, unknown>) => Promise<string | { value?: string, data?: string, cancelled?: boolean } | null>
   }
   navigation?: {
+    open?: (path: string) => unknown
     switchTab?: (id: string) => void
   }
 }
@@ -705,6 +707,31 @@ export class MobileDeskClient {
     writeDefaultQuality(quality)
     if ((this.session.state === 'connected' || this.session.state === 'view-only') && this.session.sessionId)
       this.sendJson({ type: 'quality', sessionId: this.session.sessionId, quality })
+    this.emit()
+  }
+
+  setDisplay(display: number): void {
+    const normalized = Math.max(1, Math.min(16, Math.floor(Number.isFinite(display) ? display : 1)))
+    if ((this.session.state === 'connected' || this.session.state === 'view-only') && this.session.sessionId) {
+      this.session.lastAction = `Display ${normalized}`
+      this.sendJson({ type: 'display', sessionId: this.session.sessionId, display: normalized })
+      this.emit()
+    }
+  }
+
+  tapAt(normalizedX: number, normalizedY: number, button: 'left' | 'right' = 'left'): void {
+    if (!this.canControlSession())
+      return
+    if (!Number.isFinite(normalizedX) || !Number.isFinite(normalizedY))
+      return
+    this.session.cursorX = clamp01(normalizedX)
+    this.session.cursorY = clamp01(normalizedY)
+    this.session.lastAction = button === 'right' ? 'Tap right click' : 'Tap click'
+    this.sendJson({
+      type: 'input',
+      sessionId: this.session.sessionId,
+      event: { kind: 'mouse-click', x: this.session.cursorX, y: this.session.cursorY, button },
+    })
     this.emit()
   }
 
