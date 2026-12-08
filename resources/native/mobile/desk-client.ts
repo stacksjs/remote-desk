@@ -72,8 +72,8 @@ const PENDING_TARGET_KEY = 'remotedesk.mobile.pendingTarget'
 const PEER_ID_KEY = 'remotedesk.mobile.peerId'
 const PIN_KEY_PREFIX = 'near.pin.'
 
-export const DEFAULT_RELAY = 'wss://relay.desk.localtunnel.dev/desk/ws'
-export const FUTURE_NEAR_RELAY = 'wss://relay.near.stacksjs.com/desk/ws'
+export const DEFAULT_RELAY = 'wss://relay.near.stacksjs.com/desk/ws'
+export const LEGACY_RELAY = 'wss://relay.desk.localtunnel.dev/desk/ws'
 
 const CONNECT_HANDSHAKE_TIMEOUT_MS = 15_000
 const APPROVAL_TIMEOUT_MS = 60_000
@@ -410,7 +410,7 @@ export function parseInviteUrl(rawUrl: string): ParsedInviteUrl | null {
   const relayUrl = rawRelay && isValidMobileRelayUrl(rawRelay) ? rawRelay : undefined
   const alias = parsed.searchParams.get('name')?.trim().slice(0, 64) || undefined
   const defaultRelay = readDefaultRelay()
-  const isCustomRelay = Boolean(relayUrl && relayUrl !== defaultRelay && relayUrl !== DEFAULT_RELAY && relayUrl !== FUTURE_NEAR_RELAY)
+  const isCustomRelay = Boolean(relayUrl && relayUrl !== defaultRelay && relayUrl !== DEFAULT_RELAY && relayUrl !== LEGACY_RELAY)
 
   return { id, relayUrl, alias, isCustomRelay }
 }

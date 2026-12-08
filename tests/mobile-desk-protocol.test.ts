@@ -31,7 +31,7 @@ describe('MobileDeskClient <-> DeskManager E2E protocol', () => {
   })
 
   it('defaults to the live cloud relay URL and validates relay URLs', () => {
-    expect(DEFAULT_RELAY).toBe('wss://relay.desk.localtunnel.dev/desk/ws')
+    expect(DEFAULT_RELAY).toBe('wss://relay.near.stacksjs.com/desk/ws')
     expect(isValidMobileRelayUrl('wss://relay.near.stacksjs.com/desk/ws')).toBe(true)
     expect(isValidMobileRelayUrl('ws://127.0.0.1:4443/desk/ws')).toBe(true)
     expect(isValidMobileRelayUrl('https://evil.example')).toBe(false)

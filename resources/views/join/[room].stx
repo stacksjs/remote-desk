@@ -61,7 +61,7 @@
 </head>
 <body>
   <script client>
-    const DEFAULT_RELAY_WS = 'wss://relay.desk.localtunnel.dev/desk/ws'
+    const DEFAULT_RELAY_WS = 'wss://relay.near.stacksjs.com/desk/ws'
     const pathParts = typeof location !== 'undefined' ? location.pathname.split('/').filter(Boolean) : []
     const queryParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
     const roomId = (pathParts[1] || queryParams.get('room') || 'near-room').toLowerCase().replace(/[^a-z0-9-]/g, '') || 'near-room'
