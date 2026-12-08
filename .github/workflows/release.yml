@@ -248,9 +248,18 @@ jobs:
         env:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
 
+      - name: Checkout verified Craft native runtime templates
+        run: |
+          mkdir -p "$RUNNER_TEMP/craft-src"
+          git -C "$RUNNER_TEMP/craft-src" init -q
+          git -C "$RUNNER_TEMP/craft-src" remote add origin https://github.com/craft-native/craft.git
+          git -C "$RUNNER_TEMP/craft-src" fetch --depth 1 origin 7c1cf29659b66ac1f7442641658c5d26ca8b5882
+          git -C "$RUNNER_TEMP/craft-src" checkout -q FETCH_HEAD
+
       - name: Generate and compile iOS project
         run: ./buddy build:ios
         env:
+          CRAFT_IOS_SRC: ${{ runner.temp }}/craft-src/packages/ios/src/index.ts
           IOS_APP_VERSION: ${{ needs.meta.outputs.version }}
           MOBILE_APP_VERSION: ${{ needs.meta.outputs.version }}
           IOS_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
@@ -411,10 +420,19 @@ jobs:
         env:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
 
+      - name: Checkout verified Craft native runtime templates
+        run: |
+          mkdir -p "$RUNNER_TEMP/craft-src"
+          git -C "$RUNNER_TEMP/craft-src" init -q
+          git -C "$RUNNER_TEMP/craft-src" remote add origin https://github.com/craft-native/craft.git
+          git -C "$RUNNER_TEMP/craft-src" fetch --depth 1 origin 7c1cf29659b66ac1f7442641658c5d26ca8b5882
+          git -C "$RUNNER_TEMP/craft-src" checkout -q FETCH_HEAD
+
       - name: Build signed Android APK and AAB
         id: build
         if: steps.flags.outputs.has_signing == 'true'
         env:
+          CRAFT_ANDROID_SRC: ${{ runner.temp }}/craft-src/packages/android/src/index.ts
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
           ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
           ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
@@ -432,6 +450,7 @@ jobs:
           echo "::notice::ANDROID_RELEASE_KEYSTORE_BASE64 is not set; compiling Android project without release signing."
           ./buddy build:android
         env:
+          CRAFT_ANDROID_SRC: ${{ runner.temp }}/craft-src/packages/android/src/index.ts
           ANDROID_APP_VERSION: ${{ needs.meta.outputs.version }}
           ANDROID_VERSION_CODE: ${{ needs.meta.outputs.build_number }}
 
