@@ -32,7 +32,7 @@ const relay = useStore<RemoteDeskStore>('remoteDesk')
       <h1 class="hub-name">Relay &amp; Access</h1>
       <p class="hub-headline" :text="relay.localRelay().running ? 'Local relay on :' + relay.localRelay().port : 'Zero-storage signaling'"></p>
       <p class="hub-lede">
-        Run a built-in WebSocket relay on this Mac or connect through your own self-hosted localtunnels server. No screen frames or credentials are ever stored.
+        Run a built-in WebSocket relay on this Mac (loopback or local Wi-Fi LAN) or connect through your own self-hosted localtunnels server. No screen frames or credentials are ever stored.
       </p>
     </div>
   </section>
@@ -41,10 +41,31 @@ const relay = useStore<RemoteDeskStore>('remoteDesk')
     <section class="hub-panel">
       <header class="hub-panel-head">
         <h2 class="hub-panel-title">Unattended Access &amp; Permissions</h2>
-        <span class="hub-panel-aside" :text="relay.deskHasPin() ? 'PIN enabled' : 'Approval only'"></span>
+        <span class="hub-panel-aside" :text="relay.deskAccessMode() === 'off' ? 'Disabled' : relay.deskHasPin() ? 'PIN enabled' : 'Approval only'"></span>
       </header>
 
       <div class="hub-panel-body">
+        <div class="seg-group" role="group" aria-label="Incoming access mode">
+          <button
+            type="button"
+            class="seg-btn"
+            :class="relay.deskAccessMode() === 'prompt' ? 'is-on' : ''"
+            @click="relay.setDeskAccessMode('prompt')"
+          >Approval Prompt</button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="relay.deskAccessMode() === 'unattended' ? 'is-on' : ''"
+            @click="relay.setDeskAccessMode('unattended')"
+          >Unattended PIN</button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="relay.deskAccessMode() === 'off' ? 'is-on' : ''"
+            @click="relay.setDeskAccessMode('off')"
+          >Disabled</button>
+        </div>
+
         <form class="glass-form-row" @submit.prevent="relay.saveUnattendedPin()">
           <input
             type="password"
@@ -58,7 +79,7 @@ const relay = useStore<RemoteDeskStore>('remoteDesk')
         </form>
 
         <p class="hub-panel-note">
-          Stored locally as a salted scrypt hash. Leave blank to require explicit click approval for every session.
+          Stored locally as a salted scrypt hash with automatic brute-force lockout after repeated failed attempts.
         </p>
 
         <div class="hub-info-card">
@@ -87,12 +108,12 @@ const relay = useStore<RemoteDeskStore>('remoteDesk')
       <div class="hub-panel-body">
         <div class="pairing-box" :show="relay.showPairingQr() && Boolean(relay.pairingQrSvg())">
           <div class="pairing-qr" aria-label="Mobile pairing QR code" :html="relay.pairingQrSvg()"></div>
-          <p class="hub-panel-note">Scan from Remote Desk on iPhone or Android to prefill this Mac's Desk ID and relay.</p>
+          <p class="hub-panel-note" :text="'Scan on iPhone or Android · ' + (relay.pairingQrRelayUrl() || relay.deskRelayUrl())"></p>
         </div>
 
         <div class="hub-stats-row" :show="!relay.showPairingQr()">
           <div class="hub-stat">
-            <span class="hub-stat-value" :text="relay.localRelay().running ? 'Running' : 'Standby'"></span>
+            <span class="hub-stat-value" :text="relay.localRelay().running ? (relay.localRelay().bindLan ? 'LAN Live' : 'Running') : 'Standby'"></span>
             <span class="hub-stat-label">Local relay</span>
           </div>
           <div class="hub-stat">
@@ -102,6 +123,23 @@ const relay = useStore<RemoteDeskStore>('remoteDesk')
           <div class="hub-stat">
             <span class="hub-stat-value mono-num" :text="String(relay.localRelay().activeSessions || 0)"></span>
             <span class="hub-stat-label">Active sessions</span>
+          </div>
+        </div>
+
+        <label class="glass-check-inline">
+          <input
+            type="checkbox"
+            :checked="relay.relayBindLan()"
+            @change="relay.toggleRelayBindLan()"
+          />
+          <span>Allow Wi-Fi / LAN devices to reach the local relay</span>
+        </label>
+
+        <div class="hub-info-card" :show="Boolean(relay.localRelay().running && relay.localRelay().lanUrl)">
+          <div class="hub-info-line">
+            <span class="hub-info-label">LAN Relay URL</span>
+            <span class="hub-info-val mono-num" :text="relay.localRelay().lanUrl || ''"></span>
+            <button type="button" class="hub-panel-link" @click="relay.copyLanRelayUrl()">Copy</button>
           </div>
         </div>
 

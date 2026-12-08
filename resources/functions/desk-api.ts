@@ -39,8 +39,33 @@ export interface DeskAddressEntry {
   tags?: string[]
   favorite?: boolean
   vpnIp?: string
+  relayUrl?: string
   lastConnectedAt?: string
   online?: boolean
+}
+
+export interface DeskDisplayInfo {
+  index: number
+  id: number
+  width: number
+  height: number
+  isMain: boolean
+}
+
+export interface DeskTransferItem {
+  id: string
+  filename: string
+  direction: 'sent' | 'received'
+  ok: boolean
+  path?: string
+  at: string
+}
+
+export interface PendingDeepLink {
+  id: string
+  pin?: string
+  relay?: string
+  receivedAt: number
 }
 
 export interface DeskRecentSession {
@@ -81,17 +106,22 @@ export interface DeskSnapshot {
   hasUnattendedPin: boolean
   defaultPermissions: DeskPermissions
   quality: DeskQuality
+  activeDisplay?: number
+  displays?: DeskDisplayInfo[]
   systemPermissions: DeskSystemPermissions
   incomingRequest: DeskIncomingRequest | null
   session: DeskSessionInfo
   addressBook: DeskAddressEntry[]
   recentSessions: DeskRecentSession[]
+  transfers?: DeskTransferItem[]
 }
 
 export interface LocalRelayStatus {
   running: boolean
   port: number | null
   url: string | null
+  bindLan?: boolean
+  lanUrl?: string | null
   onlineHosts: number
   activeSessions: number
 }
@@ -108,9 +138,15 @@ export interface DeskFrame {
 
 export interface SelfUpdateStatus {
   currentVersion: string
+  version?: string
   latestVersion?: string
   state: string
-  selfUpdating?: boolean
+  selfUpdating: boolean
+  reason?: string
+  publishedAt?: string
+  lastCheckedAt?: string
+  repository?: string
+  teamId?: string | null
   progress?: number
   error?: string
   notes?: string
@@ -141,11 +177,19 @@ export interface DeskApiResponse {
   seq?: number
   session?: DeskSessionInfo
   url?: string
+  relayUrl?: string
   svg?: string
+  link?: PendingDeepLink | null
   state?: string
   currentVersion?: string
+  version?: string
   latestVersion?: string
   selfUpdating?: boolean
+  reason?: string
+  publishedAt?: string
+  lastCheckedAt?: string
+  repository?: string
+  teamId?: string | null
   progress?: number
   notes?: string
 }
@@ -180,26 +224,41 @@ export interface RemoteDeskStore {
   addrNameInput: WritableSignal<string>
   addrIdInput: WritableSignal<string>
   addrNotesInput: WritableSignal<string>
+  addrRelayInput: WritableSignal<string>
+  editingAddressId: WritableSignal<string | null>
   addressQuery: WritableSignal<string>
   newPinInput: WritableSignal<string>
   deskRelayInput: WritableSignal<string>
+  relayBindLan: WritableSignal<boolean>
   deskFrameUrl: WritableSignal<string>
   viewerFitMode: WritableSignal<'fit' | 'actual'>
+  swapCmdCtrl: WritableSignal<boolean>
+  viewerDragOver: WritableSignal<boolean>
   showPairingQr: WritableSignal<boolean>
   pairingQrSvg: WritableSignal<string>
+  pairingQrRelayUrl: WritableSignal<string>
   deskFormattedId: ReadonlySignal<string>
   deskAlias: ReadonlySignal<string>
   deskRelayUrl: ReadonlySignal<string>
   deskHosting: ReadonlySignal<boolean>
+  deskAccessMode: ReadonlySignal<DeskAccessMode>
   deskHasPin: ReadonlySignal<boolean>
   deskPermissions: ReadonlySignal<DeskSystemPermissions>
   deskDefaultQuality: ReadonlySignal<DeskQuality>
+  deskActiveDisplay: ReadonlySignal<number>
+  deskDisplays: ReadonlySignal<DeskDisplayInfo[]>
+  deskTransfers: ReadonlySignal<DeskTransferItem[]>
   deskAddressBook: ReadonlySignal<DeskAddressEntry[]>
   filteredAddressBook: ReadonlySignal<DeskAddressEntry[]>
   deskRecentSessions: ReadonlySignal<DeskRecentSession[]>
   deskPendingIncoming: ReadonlySignal<DeskIncomingRequest | null>
   deskSession: ReadonlySignal<DeskSessionInfo | null>
   deskSessionActive: ReadonlySignal<boolean>
+  deskOutgoingActive: ReadonlySignal<boolean>
+  deskIncomingActive: ReadonlySignal<boolean>
+  deskViewOnlyActive: ReadonlySignal<boolean>
+  deskSessionError: ReadonlySignal<string>
+  deskSessionElapsed: ReadonlySignal<string>
   deskSessionQuality: ReadonlySignal<DeskQuality>
   deskRelaySummary: ReadonlySignal<string>
   deskViewerStats: ReadonlySignal<string>
@@ -215,28 +274,39 @@ export interface RemoteDeskStore {
   onDeskIdInput: (value: string) => void
   onAddrIdInput: (value: string) => void
   copyRelayUrl: () => Promise<void>
+  copyLanRelayUrl: () => Promise<void>
   toggleViewerFit: () => void
+  toggleSwapCmdCtrl: () => void
   toggleFullscreenViewer: () => void
   togglePairingQr: () => Promise<void>
   toggleDeskHosting: () => Promise<void>
   toggleLocalRelay: () => Promise<void>
+  toggleRelayBindLan: () => Promise<void>
   copyDeskId: () => Promise<void>
   openDeskPermission: (kind: 'screen-recording' | 'accessibility') => Promise<void>
   respondIncoming: (accept: boolean, viewOnly: boolean) => Promise<void>
-  connectToDesk: () => Promise<void>
-  quickConnectAddress: (entry: { id: string, alias?: string }) => Promise<void>
+  connectToDesk: (relayOverride?: string) => Promise<void>
+  quickConnectAddress: (entry: { id: string, alias?: string, relayUrl?: string }) => Promise<void>
   disconnectDesk: () => Promise<void>
+  dismissSessionError: () => Promise<void>
   saveAddressEntry: () => Promise<void>
+  startEditAddress: (entry: DeskAddressEntry) => void
+  cancelEditAddress: () => void
   copyInviteLink: () => Promise<void>
   toggleFavoriteAddress: (entry: DeskAddressEntry) => Promise<void>
   removeAddress: (id: string) => Promise<void>
+  setDeskAccessMode: (mode: DeskAccessMode) => Promise<void>
   saveUnattendedPin: () => Promise<void>
   clearUnattendedPin: () => Promise<void>
   saveDeskRelay: () => Promise<void>
   setDeskQuality: (quality: DeskQuality) => Promise<void>
+  setDeskDisplay: (display: number) => Promise<void>
   pushDeskClipboard: () => Promise<void>
   triggerDeskFilePicker: () => void
   uploadDeskFile: (event: Event) => Promise<void>
+  onViewerDragOver: (event: DragEvent) => void
+  onViewerDragLeave: (event: DragEvent) => void
+  onViewerDrop: (event: DragEvent) => Promise<void>
   onDeskMouseMove: (event: MouseEvent) => void
   onDeskMouseDown: (event: MouseEvent) => void
   onDeskMouseUp: (event: MouseEvent) => void
@@ -387,16 +457,62 @@ export function buildKeyEvent(
   }
 }
 
-export function collectKeyModifiers(event: {
-  metaKey?: boolean
-  ctrlKey?: boolean
-  altKey?: boolean
-  shiftKey?: boolean
-}): DeskKeyModifiers {
+export function collectKeyModifiers(
+  event: {
+    metaKey?: boolean
+    ctrlKey?: boolean
+    altKey?: boolean
+    shiftKey?: boolean
+  },
+  swapCmdCtrl = false,
+): DeskKeyModifiers {
+  const meta = Boolean(event.metaKey)
+  const ctrl = Boolean(event.ctrlKey)
   return {
-    meta: Boolean(event.metaKey),
-    ctrl: Boolean(event.ctrlKey),
+    meta: swapCmdCtrl ? ctrl : meta,
+    ctrl: swapCmdCtrl ? meta : ctrl,
     alt: Boolean(event.altKey),
     shift: Boolean(event.shiftKey),
+  }
+}
+
+export function connectDeskStream(handlers: {
+  onSnapshot: (payload: { desk?: DeskSnapshot, localRelay?: LocalRelayStatus }) => void
+  onFrame: (payload: { frame?: DeskFrame | null, session?: DeskSessionInfo }) => void
+  onStateChange?: (connected: boolean) => void
+}): () => void {
+  if (typeof EventSource !== 'function') {
+    handlers.onStateChange?.(false)
+    return () => {}
+  }
+
+  const es = new EventSource('/api/desk/stream')
+  es.onopen = () => {
+    handlers.onStateChange?.(true)
+  }
+  es.onerror = () => {
+    handlers.onStateChange?.(false)
+  }
+  es.addEventListener('snapshot', (ev: MessageEvent<string>) => {
+    try {
+      const data = JSON.parse(ev.data) as { desk?: DeskSnapshot, localRelay?: LocalRelayStatus }
+      handlers.onSnapshot(data)
+    }
+    catch {}
+  })
+  es.addEventListener('frame', (ev: MessageEvent<string>) => {
+    try {
+      const data = JSON.parse(ev.data) as { frame?: DeskFrame | null, session?: DeskSessionInfo }
+      handlers.onFrame(data)
+    }
+    catch {}
+  })
+
+  return () => {
+    handlers.onStateChange?.(false)
+    try {
+      es.close()
+    }
+    catch {}
   }
 }

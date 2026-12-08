@@ -428,23 +428,47 @@
       }
     }
 
+    function toSelfUpdateStatus(res: {
+      currentVersion?: string
+      version?: string
+      latestVersion?: string
+      state?: string
+      selfUpdating?: boolean
+      reason?: string
+      publishedAt?: string
+      lastCheckedAt?: string
+      repository?: string
+      teamId?: string | null
+      progress?: number
+      error?: string
+      notes?: string
+    }): SelfUpdateStatus {
+      const prev = updateStatus()
+      return {
+        currentVersion: res.currentVersion || prev.currentVersion,
+        version: res.version ?? res.latestVersion,
+        latestVersion: res.latestVersion ?? res.version,
+        state: res.state || prev.state,
+        selfUpdating: Boolean(res.selfUpdating),
+        reason: res.reason,
+        publishedAt: res.publishedAt,
+        lastCheckedAt: res.lastCheckedAt,
+        repository: res.repository,
+        teamId: res.teamId,
+        progress: res.progress,
+        error: res.error,
+        notes: res.notes,
+      }
+    }
+
     async function refreshUpdateStatus(): Promise<void> {
       if (updatePollInFlight)
         return
       updatePollInFlight = true
       try {
         const res = await apiGet('/api/self-update/status')
-        if (res.state) {
-          updateStatus.set({
-            currentVersion: res.currentVersion || updateStatus().currentVersion,
-            latestVersion: res.latestVersion,
-            state: res.state,
-            selfUpdating: res.selfUpdating,
-            progress: res.progress,
-            error: res.error,
-            notes: res.notes,
-          })
-        }
+        if (res.state)
+          updateStatus.set(toSelfUpdateStatus(res))
       }
       catch {}
       finally {
@@ -457,15 +481,7 @@
       try {
         const res = await apiPost('/api/self-update/check')
         if (res.state) {
-          updateStatus.set({
-            currentVersion: res.currentVersion || updateStatus().currentVersion,
-            latestVersion: res.latestVersion,
-            state: res.state,
-            selfUpdating: res.selfUpdating,
-            progress: res.progress,
-            error: res.error,
-            notes: res.notes,
-          })
+          updateStatus.set(toSelfUpdateStatus(res))
         }
         else if (res.success === false) {
           updateStatus.set({ ...updateStatus(), state: 'error', error: res.error || 'Update check failed' })
@@ -480,15 +496,7 @@
       try {
         const res = await apiPost('/api/self-update/install')
         if (res.state) {
-          updateStatus.set({
-            currentVersion: res.currentVersion || updateStatus().currentVersion,
-            latestVersion: res.latestVersion,
-            state: res.state,
-            selfUpdating: res.selfUpdating,
-            progress: res.progress,
-            error: res.error,
-            notes: res.notes,
-          })
+          updateStatus.set(toSelfUpdateStatus(res))
         }
         else if (res.success === false) {
           showToast(res.error || 'Update install failed')

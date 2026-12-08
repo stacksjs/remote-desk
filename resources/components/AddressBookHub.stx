@@ -19,7 +19,7 @@ const ab = useStore<RemoteDeskStore>('remoteDesk')
       <h1 class="hub-name">Address Book</h1>
       <p class="hub-headline" :text="ab.deskAddressBook().length + (ab.deskAddressBook().length === 1 ? ' saved desk' : ' saved desks')"></p>
       <p class="hub-lede">
-        Organize your Macs, build machines, and studio workstations for one-click remote connections.
+        Organize your Macs, build machines, and studio workstations with optional custom relays for one-click connections.
       </p>
     </div>
   </section>
@@ -27,7 +27,7 @@ const ab = useStore<RemoteDeskStore>('remoteDesk')
   <div class="hub-panels">
     <section class="hub-panel">
       <header class="hub-panel-head">
-        <h2 class="hub-panel-title">Saved Machines</h2>
+        <h2 class="hub-panel-title" :text="ab.editingAddressId() ? 'Edit Saved Machine' : 'Saved Machines'"></h2>
         <span class="hub-panel-aside" :text="ab.filteredAddressBook().length + ' shown'"></span>
       </header>
 
@@ -59,16 +59,26 @@ const ab = useStore<RemoteDeskStore>('remoteDesk')
               :value="ab.addrIdInput()"
               @input="ab.onAddrIdInput($event.target.value)"
             />
-            <button type="submit" class="hub-panel-button">Save</button>
+            <button type="submit" class="hub-panel-button" :text="ab.editingAddressId() ? 'Update' : 'Save'"></button>
+            <button type="button" class="hub-panel-link" :show="Boolean(ab.editingAddressId())" @click="ab.cancelEditAddress()">Cancel</button>
           </div>
 
-          <input
-            type="text"
-            class="glass-input"
-            placeholder="Optional note (e.g. Main office, build box)"
-            :value="ab.addrNotesInput()"
-            @input="ab.addrNotesInput.set($event.target.value)"
-          />
+          <div class="glass-form-row">
+            <input
+              type="text"
+              class="glass-input"
+              placeholder="Optional note (e.g. Main office, build box)"
+              :value="ab.addrNotesInput()"
+              @input="ab.addrNotesInput.set($event.target.value)"
+            />
+            <input
+              type="text"
+              class="glass-input mono-num"
+              placeholder="Optional custom relay (wss://...)"
+              :value="ab.addrRelayInput()"
+              @input="ab.addrRelayInput.set($event.target.value)"
+            />
+          </div>
         </form>
 
         <div class="glass-list glass-list-scroll" :show="ab.filteredAddressBook().length > 0">
@@ -84,9 +94,12 @@ const ab = useStore<RemoteDeskStore>('remoteDesk')
             </button>
             <div class="glass-list-text">
               <span class="glass-list-name" :text="entry.alias || ab.formatDeskCode(entry.id)"></span>
-              <span class="glass-list-sub mono-num" :text="ab.formatDeskCode(entry.id) + (entry.notes ? ' · ' + entry.notes : '')"></span>
+              <span class="glass-list-sub mono-num" :text="ab.formatDeskCode(entry.id) + (entry.notes ? ' · ' + entry.notes : '') + (entry.relayUrl ? ' · custom relay' : '')"></span>
             </div>
             <button type="button" class="hub-panel-link" @click="ab.quickConnectAddress(entry)">Connect</button>
+            <button type="button" class="glass-icon-btn" aria-label="Edit saved desk" @click="ab.startEditAddress(entry)">
+              <span class="i-f7-pencil" aria-hidden="true"></span>
+            </button>
             <button type="button" class="glass-icon-btn" aria-label="Remove saved desk" @click="ab.removeAddress(entry.id)">
               <span class="i-f7-trash" aria-hidden="true"></span>
             </button>

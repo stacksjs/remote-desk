@@ -999,6 +999,63 @@
     .desk-canvas-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; color: rgb(255 255 255 / .62); font-size: 13px; }
     .desk-canvas-empty > span:first-child { width: 32px; height: 32px; opacity: .65; }
 
+    .glass-banner.is-error { border-color: rgb(248 113 113 / .45); background: rgb(239 68 68 / .18); }
+    .glass-banner.is-error .glass-banner-tile { background: linear-gradient(155deg, #f87171, #dc2626); }
+    .glass-banner.is-incoming-live { border-color: rgb(52 211 153 / .45); background: rgb(16 185 129 / .16); }
+    .glass-banner.is-incoming-live .glass-banner-tile { background: linear-gradient(155deg, #34d399, #059669); }
+    .view-only-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgb(251 191 36 / .22);
+      color: #fde68a;
+      font-size: 11px;
+      font-weight: 650;
+    }
+    .glass-btn-sm.is-active {
+      border-color: rgb(255 255 255 / .55);
+      background: rgb(255 255 255 / .24);
+    }
+    .desk-canvas-stage.is-drag-over { box-shadow: inset 0 0 0 2px #60a5fa; background: #0c1730; }
+    .desk-drop-overlay {
+      position: absolute;
+      inset: 12px;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 2px dashed rgb(147 197 253 / .75);
+      border-radius: 14px;
+      background: rgb(15 23 42 / .82);
+      color: #e0f2fe;
+      font-size: 13px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+    .desk-transfers-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-top: 1px solid rgb(255 255 255 / .08);
+      background: rgb(0 0 0 / .24);
+      font-size: 11px;
+    }
+    .desk-transfer-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgb(255 255 255 / .1);
+      color: rgb(255 255 255 / .88);
+    }
+    .desk-transfer-chip.is-fail { background: rgb(239 68 68 / .25); color: #fecaca; }
+
     /* ---------- Toast ---------- */
     .toast-area { position: fixed; right: 18px; bottom: 18px; z-index: 90; pointer-events: none; }
     .toast-pill {
@@ -1050,10 +1107,13 @@
 <body>
   <script client>
     import type {
+      DeskAccessMode,
       DeskAddressEntry,
+      DeskDisplayInfo,
       DeskKeyModifiers,
       DeskQuality,
       DeskSnapshot,
+      DeskTransferItem,
       LocalRelayStatus,
       RemoteDeskStore,
       TabId,
@@ -1066,6 +1126,7 @@
       buildMouseMoveEvent,
       buildScrollEvent,
       collectKeyModifiers,
+      connectDeskStream,
       encodeFileToBase64,
       formatDeskCode,
       formatDuration,
@@ -1248,7 +1309,7 @@
 
     // Remote Desk state
     const deskSnapshot = state<DeskSnapshot | null>(null)
-    const localRelay = state<LocalRelayStatus>({ running: false, port: null, url: null, onlineHosts: 0, activeSessions: 0 })
+    const localRelay = state<LocalRelayStatus>({ running: false, port: null, url: null, bindLan: false, lanUrl: null, onlineHosts: 0, activeSessions: 0 })
     const deskBusy = state(false)
     const relayBusy = state(false)
     const deskTargetInput = state('')
@@ -1257,26 +1318,38 @@
     const addrNameInput = state('')
     const addrIdInput = state('')
     const addrNotesInput = state('')
+    const addrRelayInput = state('')
+    const editingAddressId = state<string | null>(null)
     const addressQuery = state('')
     const newPinInput = state('')
     const deskRelayInput = state('')
+    const relayBindLan = state(false)
     const deskFrameUrl = state('')
     const viewerFitMode = state<'fit' | 'actual'>('fit')
+    const swapCmdCtrl = state(false)
+    const viewerDragOver = state(false)
     const showPairingQr = state(false)
     const pairingQrSvg = state('')
+    const pairingQrRelayUrl = state('')
+    const clockTick = state(Date.now())
 
     let lastMouseMoveAt = 0
     let lastFrameSeq = -1
     let framePollInFlight = false
     let statusPollInFlight = false
+    let sseConnected = false
 
     const deskFormattedId = derived(() => deskSnapshot()?.formattedDeskId || '--- --- ---')
     const deskAlias = derived(() => deskSnapshot()?.alias || 'This Mac')
     const deskRelayUrl = derived(() => deskSnapshot()?.relayUrl || 'wss://relay.desk.localtunnel.dev/desk/ws')
     const deskHosting = derived(() => Boolean(deskSnapshot()?.hosting))
+    const deskAccessMode = derived<DeskAccessMode>(() => deskSnapshot()?.accessMode || 'prompt')
     const deskHasPin = derived(() => Boolean(deskSnapshot()?.hasUnattendedPin))
     const deskPermissions = derived(() => deskSnapshot()?.systemPermissions || { supported: false, screenRecording: false, accessibility: false })
     const deskDefaultQuality = derived(() => deskSnapshot()?.quality || 'balanced')
+    const deskActiveDisplay = derived(() => deskSnapshot()?.activeDisplay || 1)
+    const deskDisplays = derived<DeskDisplayInfo[]>(() => deskSnapshot()?.displays || [])
+    const deskTransfers = derived<DeskTransferItem[]>(() => deskSnapshot()?.transfers || [])
     const deskAddressBook = derived<DeskAddressEntry[]>(() => deskSnapshot()?.addressBook || [])
     const filteredAddressBook = derived<DeskAddressEntry[]>(() => {
       const q = addressQuery().trim().toLowerCase()
@@ -1293,6 +1366,20 @@
     const deskPendingIncoming = derived(() => deskSnapshot()?.incomingRequest || null)
     const deskSession = derived(() => deskSnapshot()?.session || null)
     const deskSessionActive = derived(() => isActiveSessionState(deskSession()?.state))
+    const deskOutgoingActive = derived(() => isActiveSessionState(deskSession()?.state) && deskSession()?.direction !== 'incoming')
+    const deskIncomingActive = derived(() => isActiveSessionState(deskSession()?.state) && deskSession()?.direction === 'incoming')
+    const deskViewOnlyActive = derived(() => deskSession()?.state === 'view-only')
+    const deskSessionError = derived(() => {
+      const s = deskSession()
+      return s?.state === 'error' ? (s.error || 'Could not establish remote session') : ''
+    })
+    const deskSessionElapsed = derived(() => {
+      const started = deskSession()?.startedAt
+      if (!started)
+        return ''
+      const secs = Math.max(0, Math.floor((clockTick() - started) / 1000))
+      return formatDuration(secs)
+    })
     const deskSessionQuality = derived(() => deskSession()?.quality || deskDefaultQuality())
     const deskRelaySummary = derived(() => {
       const url = deskRelayUrl()
@@ -1303,10 +1390,15 @@
       if (!s)
         return ''
       const parts: string[] = [s.state]
+      if (s.frameWidth > 0 && s.frameHeight > 0)
+        parts.push(`${s.frameWidth}×${s.frameHeight}`)
       if (s.fps)
         parts.push(`${s.fps} fps`)
       if (s.latencyMs != null)
         parts.push(`${s.latencyMs} ms`)
+      const elapsed = deskSessionElapsed()
+      if (elapsed)
+        parts.push(elapsed)
       return parts.join(' · ')
     })
 
@@ -1329,8 +1421,27 @@
       }
     }
 
+    async function copyLanRelayUrl(): Promise<void> {
+      const url = localRelay().lanUrl
+      if (!url)
+        return
+      try {
+        await navigator.clipboard.writeText(url)
+        showToast('Copied LAN relay URL')
+      }
+      catch {
+        showToast(url)
+      }
+    }
+
     function toggleViewerFit(): void {
       viewerFitMode.set(viewerFitMode() === 'fit' ? 'actual' : 'fit')
+    }
+
+    function toggleSwapCmdCtrl(): void {
+      const next = !swapCmdCtrl()
+      swapCmdCtrl.set(next)
+      showToast(next ? 'Swapping ⌘ and Ctrl for remote keys' : 'Using native ⌘ and Ctrl mapping')
     }
 
     function toggleFullscreenViewer(): void {
@@ -1354,8 +1465,11 @@
           if (!deskRelayInput())
             deskRelayInput.set(res.desk.relayUrl || '')
         }
-        if (res.localRelay)
+        if (res.localRelay) {
           localRelay.set(res.localRelay)
+          if (typeof res.localRelay.bindLan === 'boolean')
+            relayBindLan.set(res.localRelay.bindLan)
+        }
       }
       catch {}
       finally {
@@ -1368,6 +1482,23 @@
         const res = await apiGet('/api/desk/qr')
         if (res.svg)
           pairingQrSvg.set(res.svg)
+        if (res.relayUrl)
+          pairingQrRelayUrl.set(res.relayUrl)
+      }
+      catch {}
+    }
+
+    async function checkPendingDeepLink(): Promise<void> {
+      try {
+        const res = await apiGet('/api/desk/pending-link')
+        const link = res.link
+        if (!link?.id)
+          return
+        deskTargetInput.set(formatDeskCode(link.id))
+        if (link.pin)
+          deskPinInput.set(link.pin)
+        selectTab('desk')
+        await connectToDesk(link.relay)
       }
       catch {}
     }
@@ -1404,13 +1535,18 @@
         return
       relayBusy.set(true)
       try {
-        const res = await apiPost(localRelay().running ? '/api/desk/relay/stop' : '/api/desk/relay/start', { port: 4443 })
+        const res = await apiPost(
+          localRelay().running ? '/api/desk/relay/stop' : '/api/desk/relay/start',
+          { port: 4443, bindLan: relayBindLan() },
+        )
         if (res.success === false) {
           showToast(res.error || 'Could not update local relay')
           return
         }
-        if (res.localRelay)
+        if (res.localRelay) {
           localRelay.set(res.localRelay)
+          relayBindLan.set(Boolean(res.localRelay.bindLan))
+        }
         if (res.desk) {
           deskSnapshot.set(res.desk)
           deskRelayInput.set(res.desk.relayUrl || '')
@@ -1421,6 +1557,33 @@
       }
       catch {
         showToast('Could not reach Remote Desk agent')
+      }
+      finally {
+        relayBusy.set(false)
+      }
+    }
+
+    async function toggleRelayBindLan(): Promise<void> {
+      const next = !relayBindLan()
+      relayBindLan.set(next)
+      if (!localRelay().running || relayBusy())
+        return
+      relayBusy.set(true)
+      try {
+        const res = await apiPost('/api/desk/relay/start', {
+          port: localRelay().port || 4443,
+          bindLan: next,
+        })
+        if (res.localRelay) {
+          localRelay.set(res.localRelay)
+          relayBindLan.set(Boolean(res.localRelay.bindLan))
+        }
+        if (showPairingQr())
+          await loadPairingQr()
+        showToast(next ? 'LAN relay enabled for Wi-Fi devices' : 'Relay restricted to loopback only')
+      }
+      catch {
+        showToast('Could not update relay network mode')
       }
       finally {
         relayBusy.set(false)
@@ -1473,7 +1636,7 @@
       }
     }
 
-    async function connectToDesk(): Promise<void> {
+    async function connectToDesk(relayOverride?: string): Promise<void> {
       const target = deskTargetInput().trim()
       if (!target || deskBusy())
         return
@@ -1484,6 +1647,7 @@
         const res = await apiPost('/api/desk/connect', {
           targetDeskId: target,
           pin: deskPinInput().trim() || undefined,
+          relayUrl: relayOverride || undefined,
           viewOnly: deskViewOnly(),
         })
         if (res.desk)
@@ -1501,10 +1665,14 @@
       }
     }
 
-    async function quickConnectAddress(entry: { id: string, alias?: string }): Promise<void> {
+    async function quickConnectAddress(entry: { id: string, alias?: string, relayUrl?: string }): Promise<void> {
       deskTargetInput.set(formatDeskCode(entry.id))
       selectTab('desk')
-      await connectToDesk()
+      await connectToDesk(entry.relayUrl)
+    }
+
+    async function dismissSessionError(): Promise<void> {
+      await disconnectDesk()
     }
 
     async function disconnectDesk(): Promise<void> {
@@ -1521,24 +1689,45 @@
       }
     }
 
+    function startEditAddress(entry: DeskAddressEntry): void {
+      editingAddressId.set(entry.id)
+      addrIdInput.set(formatDeskCode(entry.id))
+      addrNameInput.set(entry.alias || '')
+      addrNotesInput.set(entry.notes || '')
+      addrRelayInput.set(entry.relayUrl || '')
+    }
+
+    function cancelEditAddress(): void {
+      editingAddressId.set(null)
+      addrNameInput.set('')
+      addrIdInput.set('')
+      addrNotesInput.set('')
+      addrRelayInput.set('')
+    }
+
     async function saveAddressEntry(): Promise<void> {
       const alias = addrNameInput().trim()
       const id = addrIdInput().trim()
       const notes = addrNotesInput().trim()
+      const relayUrl = addrRelayInput().trim()
       if (!id)
         return
+      if (relayUrl && !isValidRelayUrlClient(relayUrl)) {
+        showToast('Custom relay URL must start with ws:// or wss://')
+        return
+      }
+      const wasEditing = Boolean(editingAddressId())
       try {
         const res = await apiPost('/api/desk/address/upsert', {
           id,
           alias: alias || formatDeskCode(id),
-          notes: notes || undefined,
+          notes,
+          relayUrl,
         })
         if (res.success) {
-          addrNameInput.set('')
-          addrIdInput.set('')
-          addrNotesInput.set('')
+          cancelEditAddress()
           await refreshDesk()
-          showToast('Saved to Address Book')
+          showToast(wasEditing ? 'Updated Address Book entry' : 'Saved to Address Book')
         }
         else {
           showToast(res.error || 'Invalid 9-digit Desk ID')
@@ -1664,6 +1853,39 @@
       }
     }
 
+    async function setDeskAccessMode(mode: DeskAccessMode): Promise<void> {
+      try {
+        const res = await apiPost('/api/desk/config', { accessMode: mode })
+        if (res.success === false) {
+          showToast(res.error || 'Could not update access mode')
+          return
+        }
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        const label = mode === 'off' ? 'Incoming connections disabled' : mode === 'unattended' ? 'Unattended PIN access enabled' : 'Approval prompt enabled'
+        showToast(label)
+      }
+      catch {
+        showToast('Could not reach Remote Desk agent')
+      }
+    }
+
+    async function setDeskDisplay(display: number): Promise<void> {
+      try {
+        const res = await apiPost('/api/desk/display', { display })
+        if (res.success === false) {
+          showToast(res.error || 'Could not switch display')
+          return
+        }
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        showToast(`Switched to Display ${display}`)
+      }
+      catch {
+        showToast('Could not reach Remote Desk agent')
+      }
+    }
+
     async function setDeskQuality(quality: DeskQuality): Promise<void> {
       try {
         const res = await apiPost('/api/desk/quality', { quality })
@@ -1702,23 +1924,56 @@
         input.click()
     }
 
+    async function sendRawFile(file: File): Promise<void> {
+      try {
+        const base64 = await encodeFileToBase64(file)
+        const res = await apiPost('/api/desk/file', { filename: file.name, base64 })
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        showToast(res.success ? `Sent ${file.name}` : (res.error || 'File transfer failed'))
+      }
+      catch (err) {
+        showToast(err instanceof Error ? err.message : 'File transfer failed')
+      }
+    }
+
     async function uploadDeskFile(event: Event): Promise<void> {
       const input = event.target as HTMLInputElement | null
       const file = input?.files?.[0]
       if (!file)
         return
       try {
-        const base64 = await encodeFileToBase64(file)
-        const res = await apiPost('/api/desk/file', { filename: file.name, base64 })
-        showToast(res.success ? `Sent ${file.name}` : (res.error || 'File transfer failed'))
-      }
-      catch (err) {
-        showToast(err instanceof Error ? err.message : 'File transfer failed')
+        await sendRawFile(file)
       }
       finally {
         if (input)
           input.value = ''
       }
+    }
+
+    function onViewerDragOver(event: DragEvent): void {
+      event.preventDefault()
+      if (!deskOutgoingActive() || !deskSession()?.permissions?.fileTransfer)
+        return
+      viewerDragOver.set(true)
+    }
+
+    function onViewerDragLeave(event: DragEvent): void {
+      const stage = event.currentTarget as HTMLElement | null
+      const related = event.relatedTarget as Node | null
+      if (stage && related && stage.contains(related))
+        return
+      viewerDragOver.set(false)
+    }
+
+    async function onViewerDrop(event: DragEvent): Promise<void> {
+      event.preventDefault()
+      viewerDragOver.set(false)
+      if (!deskOutgoingActive() || !deskSession()?.permissions?.fileTransfer)
+        return
+      const file = event.dataTransfer?.files?.[0]
+      if (file)
+        await sendRawFile(file)
     }
 
     function normalizedCoords(event: MouseEvent): { x: number, y: number } {
@@ -1785,7 +2040,7 @@
         return
       if (event.key === 'Meta' || event.key === 'Control' || event.key === 'Alt' || event.key === 'Shift')
         return
-      const mods = collectKeyModifiers(event)
+      const mods = collectKeyModifiers(event, swapCmdCtrl())
       void apiPost('/api/desk/input', { event: buildKeyEvent(event.key, mods, event.code) }).catch(() => {})
     }
 
@@ -1879,6 +2134,7 @@
 
     useEventListener('focus', () => {
       void refreshDesk()
+      void checkPendingDeepLink()
     }, { target: window })
 
     useEventListener('visibilitychange', () => {
@@ -1889,14 +2145,50 @@
     onMount(() => {
       syncSidebarAttribute(sidebarCollapsed())
       void refreshDesk()
+      void checkPendingDeepLink()
       void checkUpdateBadge()
 
+      const closeStream = connectDeskStream({
+        onStateChange: (connected) => {
+          sseConnected = connected
+        },
+        onSnapshot: (data) => {
+          if (data.desk) {
+            deskSnapshot.set(data.desk)
+            if (!deskRelayInput())
+              deskRelayInput.set(data.desk.relayUrl || '')
+          }
+          if (data.localRelay) {
+            localRelay.set(data.localRelay)
+            if (typeof data.localRelay.bindLan === 'boolean')
+              relayBindLan.set(data.localRelay.bindLan)
+          }
+        },
+        onFrame: (data) => {
+          if (data.session) {
+            const cur = deskSnapshot()
+            if (cur)
+              deskSnapshot.set({ ...cur, session: data.session })
+          }
+          if (data.frame?.dataUrl && data.frame.seq !== lastFrameSeq) {
+            lastFrameSeq = data.frame.seq
+            deskFrameUrl.set(data.frame.dataUrl)
+          }
+        },
+      })
+
+      const clockTimer = setInterval(() => {
+        if (deskSessionActive() && !document.hidden)
+          clockTick.set(Date.now())
+      }, 1000)
+
+      // Graceful polling fallback only when SSE stream is disconnected
       const pollTimer = setInterval(() => {
-        if (!document.hidden)
+        if (!document.hidden && !sseConnected)
           void refreshDesk()
       }, 4000)
       const frameTimer = setInterval(() => {
-        if (deskSessionActive() && !document.hidden)
+        if (deskOutgoingActive() && !document.hidden && !sseConnected)
           void pollDeskFrame()
       }, 150)
 
@@ -1930,6 +2222,8 @@
       window.addEventListener('storage', onStorage)
 
       onDestroy(() => {
+        closeStream()
+        clearInterval(clockTimer)
         clearInterval(pollTimer)
         clearInterval(frameTimer)
         if (toastTimer)
@@ -1959,26 +2253,41 @@
       addrNameInput,
       addrIdInput,
       addrNotesInput,
+      addrRelayInput,
+      editingAddressId,
       addressQuery,
       newPinInput,
       deskRelayInput,
+      relayBindLan,
       deskFrameUrl,
       viewerFitMode,
+      swapCmdCtrl,
+      viewerDragOver,
       showPairingQr,
       pairingQrSvg,
+      pairingQrRelayUrl,
       deskFormattedId,
       deskAlias,
       deskRelayUrl,
       deskHosting,
+      deskAccessMode,
       deskHasPin,
       deskPermissions,
       deskDefaultQuality,
+      deskActiveDisplay,
+      deskDisplays,
+      deskTransfers,
       deskAddressBook,
       filteredAddressBook,
       deskRecentSessions,
       deskPendingIncoming,
       deskSession,
       deskSessionActive,
+      deskOutgoingActive,
+      deskIncomingActive,
+      deskViewOnlyActive,
+      deskSessionError,
+      deskSessionElapsed,
       deskSessionQuality,
       deskRelaySummary,
       deskViewerStats,
@@ -1994,28 +2303,39 @@
       onDeskIdInput,
       onAddrIdInput,
       copyRelayUrl,
+      copyLanRelayUrl,
       toggleViewerFit,
+      toggleSwapCmdCtrl,
       toggleFullscreenViewer,
       togglePairingQr,
       toggleDeskHosting,
       toggleLocalRelay,
+      toggleRelayBindLan,
       copyDeskId,
       openDeskPermission,
       respondIncoming,
       connectToDesk,
       quickConnectAddress,
       disconnectDesk,
+      dismissSessionError,
       saveAddressEntry,
+      startEditAddress,
+      cancelEditAddress,
       copyInviteLink,
       toggleFavoriteAddress,
       removeAddress,
+      setDeskAccessMode,
       saveUnattendedPin,
       clearUnattendedPin,
       saveDeskRelay,
       setDeskQuality,
+      setDeskDisplay,
       pushDeskClipboard,
       triggerDeskFilePicker,
       uploadDeskFile,
+      onViewerDragOver,
+      onViewerDragLeave,
+      onViewerDrop,
       onDeskMouseMove,
       onDeskMouseDown,
       onDeskMouseUp,

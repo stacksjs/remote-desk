@@ -20,16 +20,59 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
     </div>
   </section>
 
-  <section class="desk-viewer-card" :show="desk.deskSessionActive()">
+  <section class="glass-banner is-incoming-live" role="status" :show="desk.deskIncomingActive()">
+    <span class="glass-banner-tile" aria-hidden="true">
+      <span class="i-f7-dot-radiowaves-left-right"></span>
+    </span>
+    <div class="glass-banner-text">
+      <strong :text="(desk.deskSession()?.remoteName || 'Remote peer') + ' is viewing this Mac'"></strong>
+      <span :text="(desk.deskViewOnlyActive() ? 'View-only session' : 'Full remote control') + (desk.deskSession()?.remoteOs ? ' · ' + desk.deskSession()?.remoteOs : '') + (desk.deskSessionElapsed() ? ' · ' + desk.deskSessionElapsed() : '')"></span>
+    </div>
+    <div class="glass-banner-actions">
+      <button type="button" class="glass-pill-muted" :show="Boolean(desk.deskSession()?.permissions?.clipboard)" @click="desk.pushDeskClipboard()">Push Clipboard</button>
+      <button type="button" class="glass-pill-danger" @click="desk.disconnectDesk()">Disconnect Viewer</button>
+    </div>
+  </section>
+
+  <section class="glass-banner is-error" role="alert" :show="Boolean(desk.deskSessionError())">
+    <span class="glass-banner-tile" aria-hidden="true">
+      <span class="i-f7-exclamationmark-triangle-fill"></span>
+    </span>
+    <div class="glass-banner-text">
+      <strong>Connection failed</strong>
+      <span :text="desk.deskSessionError()"></span>
+    </div>
+    <div class="glass-banner-actions">
+      <button type="button" class="glass-pill-white" :show="Boolean(desk.deskTargetInput().trim())" @click="desk.connectToDesk()">Retry</button>
+      <button type="button" class="glass-pill-muted" @click="desk.dismissSessionError()">Dismiss</button>
+    </div>
+  </section>
+
+  <section class="desk-viewer-card" :show="desk.deskOutgoingActive()">
     <header class="desk-viewer-bar">
       <div class="desk-viewer-meta">
         <span class="live-badge">
           <span class="live-dot"></span>
           <span :text="desk.deskSession()?.remoteName || desk.formatDeskCode(desk.deskSession()?.remoteDeskId || '') || 'Remote Desk'"></span>
         </span>
+        <span class="view-only-pill" :show="desk.deskViewOnlyActive()">View Only</span>
         <span class="desk-viewer-stat" :text="desk.deskViewerStats()"></span>
       </div>
       <div class="desk-viewer-controls">
+        <div class="seg-group" role="group" aria-label="Remote display">
+          <button
+            type="button"
+            class="seg-btn"
+            :class="desk.deskActiveDisplay() === 1 ? 'is-on' : ''"
+            @click="desk.setDeskDisplay(1)"
+          >Display 1</button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="desk.deskActiveDisplay() === 2 ? 'is-on' : ''"
+            @click="desk.setDeskDisplay(2)"
+          >Display 2</button>
+        </div>
         <div class="seg-group" role="group" aria-label="Stream quality">
           <button
             type="button"
@@ -63,11 +106,33 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
         <button type="button" class="glass-btn-sm" @click="desk.toggleViewerFit()" title="Toggle Fit / 1:1 scaling">
           <span :text="desk.viewerFitMode() === 'fit' ? 'Fit' : '1:1'"></span>
         </button>
-        <button type="button" class="glass-btn-sm" @click="desk.pushDeskClipboard()" title="Send local clipboard">
+        <button
+          type="button"
+          class="glass-btn-sm"
+          :class="desk.swapCmdCtrl() ? 'is-active' : ''"
+          :show="!desk.deskViewOnlyActive()"
+          @click="desk.toggleSwapCmdCtrl()"
+          title="Swap Command and Control keys for Windows/Linux targets"
+        >
+          <span>⌘↔Ctrl</span>
+        </button>
+        <button
+          type="button"
+          class="glass-btn-sm"
+          :show="Boolean(desk.deskSession()?.permissions?.clipboard)"
+          @click="desk.pushDeskClipboard()"
+          title="Send local clipboard"
+        >
           <span class="i-f7-doc-on-doc" aria-hidden="true"></span>
           <span>Clipboard</span>
         </button>
-        <button type="button" class="glass-btn-sm" @click="desk.triggerDeskFilePicker()" title="Send a file to remote Downloads (max 20 MB)">
+        <button
+          type="button"
+          class="glass-btn-sm"
+          :show="Boolean(desk.deskSession()?.permissions?.fileTransfer)"
+          @click="desk.triggerDeskFilePicker()"
+          title="Send a file to remote Downloads (max 20 MB)"
+        >
           <span class="i-f7-square-arrow-up" aria-hidden="true"></span>
           <span>Send File</span>
         </button>
@@ -79,7 +144,7 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
       </div>
     </header>
 
-    <div class="desk-shortcut-strip">
+    <div class="desk-shortcut-strip" :show="!desk.deskViewOnlyActive()">
       <span class="desk-shortcut-label">Shortcuts</span>
       <button type="button" class="kbd-btn" @click="desk.sendDeskShortcut(' ', { meta: true })">⌘ Space</button>
       <button type="button" class="kbd-btn" @click="desk.sendDeskShortcut('Tab', { meta: true })">⌘ Tab</button>
@@ -87,13 +152,13 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
       <button type="button" class="kbd-btn" @click="desk.sendDeskShortcut('v', { meta: true })">⌘ V</button>
       <button type="button" class="kbd-btn" @click="desk.sendDeskShortcut('Escape', {})">Esc</button>
       <button type="button" class="kbd-btn" @click="desk.sendDeskShortcut('Enter', {})">Return</button>
-      <span class="desk-shortcut-hint">Click stream to type · Click outside to release keyboard</span>
+      <span class="desk-shortcut-hint">Click stream to type · Drop a file to upload · Click outside to release keyboard</span>
     </div>
 
     <div
       id="desk-viewer-stage"
       class="desk-canvas-stage"
-      :class="desk.viewerFitMode() === 'actual' ? 'is-actual' : ''"
+      :class="(desk.viewerFitMode() === 'actual' ? 'is-actual ' : '') + (desk.viewerDragOver() ? 'is-drag-over' : '')"
       tabindex="0"
       aria-label="Remote desktop live viewer"
       @contextmenu.prevent
@@ -102,7 +167,14 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
       @mouseup="desk.onDeskMouseUp($event)"
       @wheel="desk.onDeskWheel($event)"
       @keydown="desk.onDeskKeyDown($event)"
+      @dragover="desk.onViewerDragOver($event)"
+      @dragleave="desk.onViewerDragLeave($event)"
+      @drop="desk.onViewerDrop($event)"
     >
+      <div class="desk-drop-overlay" :show="desk.viewerDragOver()">
+        <span class="i-f7-square-arrow-up" aria-hidden="true"></span>
+        <span>Drop file to send to remote Downloads/RemoteDesk</span>
+      </div>
       <img
         class="desk-frame-img"
         :show="Boolean(desk.deskFrameUrl())"
@@ -115,9 +187,21 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
         <span :text="desk.deskSession()?.state === 'awaiting-approval' ? 'Waiting for host approval…' : 'Waiting for remote display frames…'"></span>
       </div>
     </div>
+
+    <div class="desk-transfers-bar" :show="desk.deskTransfers().length > 0">
+      <span class="desk-shortcut-label">Transfers</span>
+      <span
+        class="desk-transfer-chip"
+        :class="tx.ok ? '' : 'is-fail'"
+        :for="tx in desk.deskTransfers().slice(0, 5)"
+        :key="tx.id"
+        :title="tx.path || tx.filename"
+        :text="(tx.direction === 'sent' ? '↑ ' : '↓ ') + tx.filename + (tx.ok ? '' : ' (failed)')"
+      ></span>
+    </div>
   </section>
 
-  <section class="hub-stage" :show="!desk.deskSessionActive()">
+  <section class="hub-stage" :show="!desk.deskOutgoingActive()">
     <div class="hub-art">
       <div class="hub-orb" aria-hidden="true">
         <span class="hub-orb-glow"></span>
@@ -189,7 +273,7 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
     </div>
   </section>
 
-  <div class="hub-panels" :show="!desk.deskSessionActive()">
+  <div class="hub-panels" :show="!desk.deskOutgoingActive()">
     <section class="hub-panel">
       <header class="hub-panel-head">
         <h2 class="hub-panel-title">Connect to a Desk</h2>
@@ -258,7 +342,7 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
             <span class="hub-stat-label">Host status</span>
           </div>
           <div class="hub-stat">
-            <span class="hub-stat-value" :text="desk.deskHasPin() ? 'Protected' : 'Approval'"></span>
+            <span class="hub-stat-value" :text="desk.deskAccessMode() === 'off' ? 'Disabled' : desk.deskHasPin() ? 'PIN + Prompt' : 'Approval'"></span>
             <span class="hub-stat-label">Access mode</span>
           </div>
           <div class="hub-stat">
@@ -278,7 +362,7 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
           </div>
           <div class="hub-info-line">
             <span class="hub-info-label">Local relay</span>
-            <span class="hub-info-val" :text="desk.localRelay().running ? 'Running on :' + desk.localRelay().port : 'Auto-starts on Share'"></span>
+            <span class="hub-info-val" :text="desk.localRelay().running ? 'Running on :' + desk.localRelay().port + (desk.localRelay().bindLan ? ' (LAN)' : '') : 'Auto-starts on Share'"></span>
           </div>
         </div>
       </div>
