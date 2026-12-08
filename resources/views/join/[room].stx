@@ -1,0 +1,358 @@
+@layout('default')
+
+@section('title', 'Near Pairing Room')
+@section('description', 'Live Near pairing room — view screens, talk with WebRTC Opus voice, draw fading annotations, and swap driver control in your browser.')
+
+<script client>
+  const DEFAULT_RELAY_WS = 'wss://relay.near.stacksjs.com/desk/ws'
+  const pathParts = typeof location !== 'undefined' ? location.pathname.split('/').filter(Boolean) : []
+  const queryParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
+  const roomId = (pathParts[1] || queryParams.get('room') || 'near-room').toLowerCase().replace(/[^a-z0-9-]/g, '') || 'near-room'
+  const relayUrl = queryParams.get('relay') || DEFAULT_RELAY_WS
+  const myPeerId = `guest-${Math.random().toString(36).slice(2, 8)}`
+
+  interface Participant {
+    peerId: string
+    name: string
+    os: string
+    color: string
+    role: 'host' | 'driver' | 'viewer'
+  }
+  interface Stroke {
+    id: string
+    peerName: string
+    color: string
+    tool: 'pen' | 'laser' | 'clear'
+    points: Array<{ x: number, y: number }>
+  }
+
+  const displayName = state(queryParams.get('name') || 'Guest')
+  const joined = state(false)
+  const statusText = state('Ready to join')
+  const participants = state<Participant[]>([])
+  const driverPeerId = state('')
+  const frameUrl = state('')
+  const strokes = state<Stroke[]>([])
+  const drawMode = state<'off' | 'pen' | 'laser'>('off')
+  const micActive = state(false)
+
+  let ws: WebSocket | null = null
+  let localStream: MediaStream | null = null
+  const peers = new Map<string, RTCPeerConnection>()
+  let drawing = false
+  let activePoints: Array<{ x: number, y: number }> = []
+
+  const appDeepLink = `near://join/${encodeURIComponent(roomId)}`
+
+  function strokePath(pts: Array<{ x: number, y: number }>): string {
+    return pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${(p.x * 1000).toFixed(1)} ${(p.y * 1000).toFixed(1)}`).join(' ')
+  }
+
+  function sendWs(msg: Record<string, unknown>): void {
+    if (ws && ws.readyState === WebSocket.OPEN)
+      ws.send(JSON.stringify(msg))
+  }
+
+  function getOrCreatePeer(remotePeerId: string): RTCPeerConnection {
+    const existing = peers.get(remotePeerId)
+    if (existing) return existing
+    const pc = new RTCPeerConnection({
+      iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
+    })
+    if (localStream) {
+      for (const track of localStream.getTracks())
+        pc.addTrack(track, localStream)
+    }
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        sendWs({
+          type: 'rtc-ice',
+          roomId,
+          fromPeerId: myPeerId,
+          targetPeerId: remotePeerId,
+          candidate: ev.candidate.toJSON(),
+        })
+      }
+    }
+    pc.ontrack = (ev) => {
+      const audio = document.createElement('audio')
+      audio.srcObject = ev.streams[0] || new MediaStream([ev.track])
+      audio.autoplay = true
+      audio.play().catch(() => {})
+    }
+    peers.set(remotePeerId, pc)
+    return pc
+  }
+
+  async function toggleMic(): Promise<void> {
+    if (micActive()) {
+      if (localStream) {
+        for (const t of localStream.getTracks()) t.stop()
+        localStream = null
+      }
+      micActive.set(false)
+      return
+    }
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false })
+      micActive.set(true)
+      for (const p of participants()) {
+        if (p.peerId === myPeerId) continue
+        const pc = getOrCreatePeer(p.peerId)
+        for (const track of localStream.getTracks())
+          pc.addTrack(track, localStream)
+        const offer = await pc.createOffer()
+        await pc.setLocalDescription(offer)
+        sendWs({
+          type: 'rtc-offer',
+          roomId,
+          fromPeerId: myPeerId,
+          targetPeerId: p.peerId,
+          sdp: offer.sdp || '',
+        })
+      }
+    }
+    catch {
+      statusText.set('Microphone permission denied')
+    }
+  }
+
+  function joinRoom(): void {
+    if (ws) {
+      try { ws.close() }
+      catch {}
+    }
+    statusText.set('Connecting to room…')
+    ws = new WebSocket(relayUrl)
+    ws.onopen = () => {
+      sendWs({
+        type: 'room-join',
+        roomId,
+        peerId: myPeerId,
+        name: displayName().trim() || 'Guest',
+        os: 'Web Browser',
+        role: 'viewer',
+      })
+    }
+    ws.onmessage = async (event) => {
+      try {
+        const msg = JSON.parse(String(event.data || '{}'))
+        if (msg.type === 'room-state' && msg.room) {
+          joined.set(true)
+          participants.set(msg.room.participants || [])
+          driverPeerId.set(msg.room.driverPeerId || '')
+          statusText.set(`Live · ${msg.room.participants?.length || 1} in room`)
+        }
+        else if (msg.type === 'frame' && msg.dataUrl) {
+          frameUrl.set(msg.dataUrl)
+        }
+        else if (msg.type === 'annotation' && msg.stroke) {
+          if (msg.stroke.tool === 'clear') {
+            strokes.set([])
+          }
+          else {
+            strokes.update(list => [...list.slice(-60), msg.stroke])
+          }
+        }
+        else if (msg.type === 'rtc-offer' && msg.fromPeerId && msg.sdp) {
+          const pc = getOrCreatePeer(msg.fromPeerId)
+          await pc.setRemoteDescription({ type: 'offer', sdp: msg.sdp })
+          const answer = await pc.createAnswer()
+          await pc.setLocalDescription(answer)
+          sendWs({
+            type: 'rtc-answer',
+            roomId,
+            fromPeerId: myPeerId,
+            targetPeerId: msg.fromPeerId,
+            sdp: answer.sdp || '',
+          })
+        }
+        else if (msg.type === 'rtc-answer' && msg.fromPeerId && msg.sdp) {
+          const pc = peers.get(msg.fromPeerId)
+          if (pc)
+            await pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp })
+        }
+        else if (msg.type === 'rtc-ice' && msg.fromPeerId && msg.candidate) {
+          const pc = getOrCreatePeer(msg.fromPeerId)
+          await pc.addIceCandidate(msg.candidate)
+        }
+        else if (msg.type === 'error') {
+          statusText.set(msg.message || 'Room error')
+        }
+      }
+      catch {}
+    }
+    ws.onclose = () => {
+      if (joined())
+        statusText.set('Disconnected from room')
+    }
+    ws.onerror = () => {
+      statusText.set('Could not reach Near relay')
+    }
+  }
+
+  function requestControl(): void {
+    sendWs({ type: 'control-swap', roomId, targetPeerId: myPeerId })
+  }
+
+  function clearInk(): void {
+    strokes.set([])
+    sendWs({
+      type: 'annotation',
+      roomId,
+      stroke: {
+        id: `clr-${Date.now()}`,
+        peerId: myPeerId,
+        peerName: displayName(),
+        color: '#2dd4bf',
+        tool: 'clear',
+        points: [],
+        createdAt: Date.now(),
+      },
+    })
+  }
+
+  function pointerNorm(ev: MouseEvent): { x: number, y: number } {
+    const el = ev.currentTarget as HTMLElement
+    const rect = el.getBoundingClientRect()
+    return {
+      x: Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width))),
+      y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / Math.max(1, rect.height))),
+    }
+  }
+
+  function onStageDown(ev: MouseEvent): void {
+    if (drawMode() === 'off') return
+    drawing = true
+    activePoints = [pointerNorm(ev)]
+  }
+
+  function onStageMove(ev: MouseEvent): void {
+    const pt = pointerNorm(ev)
+    if (joined()) {
+      sendWs({
+        type: 'cursor-presence',
+        roomId,
+        cursor: {
+          peerId: myPeerId,
+          peerName: displayName(),
+          color: '#38bdf8',
+          x: pt.x,
+          y: pt.y,
+          visible: true,
+          updatedAt: Date.now(),
+        },
+      })
+    }
+    if (drawing && drawMode() !== 'off')
+      activePoints.push(pt)
+  }
+
+  function onStageUp(): void {
+    if (!drawing || activePoints.length < 2) {
+      drawing = false
+      activePoints = []
+      return
+    }
+    const stroke: Stroke = {
+      id: `st-${Date.now()}`,
+      peerName: displayName(),
+      color: drawMode() === 'laser' ? '#fb7185' : '#2dd4bf',
+      tool: drawMode() === 'laser' ? 'laser' : 'pen',
+      points: activePoints.slice(0, 180),
+    }
+    strokes.update(list => [...list.slice(-60), stroke])
+    sendWs({
+      type: 'annotation',
+      roomId,
+      stroke: { ...stroke, peerId: myPeerId, createdAt: Date.now() },
+    })
+    drawing = false
+    activePoints = []
+  }
+
+  onDestroy(() => {
+    try { ws?.close() }
+    catch {}
+    for (const pc of peers.values()) pc.close()
+    if (localStream) {
+      for (const t of localStream.getTracks()) t.stop()
+    }
+  })
+</script>
+
+<main class="flex flex-col min-h-screen text-[#f5f5f2] bg-[#0b0e11]">
+  <header class="flex flex-wrap gap-3 items-center justify-between px-5 py-3.5 bg-[#11151b] border-b border-white/10">
+    <div class="flex gap-3 items-center">
+      <a href="/" class="font-bold text-base tracking-tight">Near</a>
+      <span class="px-2.5 py-1 font-mono text-teal-300 text-xs bg-teal-500/15 border border-teal-400/25 rounded-full">
+        room / <span :text="roomId"></span>
+      </span>
+      <span class="text-neutral-400 text-xs" :text="statusText()"></span>
+    </div>
+    <div class="flex flex-wrap gap-2 items-center">
+      <a :href="appDeepLink" class="px-3 py-1.5 font-medium text-neutral-200 text-xs bg-white/10 hover:bg-white/15 rounded-lg transition">Open in Near App</a>
+      <button type="button" class="px-3 py-1.5 font-semibold text-xs rounded-lg transition cursor-pointer" :class="micActive() ? 'bg-teal-600 text-white' : 'bg-white/10 text-neutral-200 hover:bg-white/15'" @click="toggleMic()" :text="micActive() ? 'Mic On (Opus)' : 'Join Voice'"></button>
+      <button type="button" class="px-3 py-1.5 font-semibold text-xs rounded-lg transition cursor-pointer" :class="drawMode() === 'pen' ? 'bg-teal-600 text-white' : 'bg-white/10 text-neutral-200'" @click="drawMode.set(drawMode() === 'pen' ? 'off' : 'pen')">Draw</button>
+      <button type="button" class="px-3 py-1.5 font-semibold text-xs rounded-lg transition cursor-pointer" :class="drawMode() === 'laser' ? 'bg-rose-600 text-white' : 'bg-white/10 text-neutral-200'" @click="drawMode.set(drawMode() === 'laser' ? 'off' : 'laser')">Laser</button>
+      <button type="button" class="px-3 py-1.5 font-medium text-neutral-300 text-xs bg-white/10 hover:bg-white/15 rounded-lg cursor-pointer" @click="clearInk()">Clear</button>
+      <button type="button" class="px-3 py-1.5 font-semibold text-teal-200 text-xs bg-teal-500/20 hover:bg-teal-500/30 border border-teal-400/30 rounded-lg cursor-pointer" @click="requestControl()">Take Control</button>
+    </div>
+  </header>
+
+  <section class="flex flex-1 flex-col gap-4 items-center justify-center p-5" :show="!joined()">
+    <div class="p-7 max-w-md w-full bg-[#13171d] border border-white/10 rounded-3xl">
+      <h1 class="font-bold text-xl">Join <span class="text-teal-400" :text="roomId"></span></h1>
+      <p class="mt-1.5 text-neutral-400 text-sm">No account or download required. Enter your display name to join this live Near session.</p>
+      <form class="flex flex-col gap-3 mt-5" @submit.prevent="joinRoom()">
+        <input
+          type="text"
+          class="px-3.5 py-2.5 text-sm text-white bg-black/40 border border-white/15 rounded-xl focus:border-teal-400 focus:outline-none"
+          placeholder="Your name"
+          :value="displayName()"
+          @input="displayName.set($event.target.value)"
+        />
+        <button type="submit" class="px-4 py-2.5 font-semibold text-sm text-white bg-teal-600 hover:bg-teal-500 rounded-xl cursor-pointer">Enter Room</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="flex flex-1 flex-col gap-3 p-4" :show="joined()">
+    <div class="flex flex-wrap gap-2 items-center">
+      <span
+        class="inline-flex gap-1.5 items-center px-2.5 py-1 text-xs bg-white/5 border border-white/10 rounded-full"
+        :for="p in participants()"
+        :key="p.peerId"
+      >
+        <span class="h-2 w-2 rounded-full" :style="'background:' + p.color"></span>
+        <span :text="p.name"></span>
+        <span class="text-teal-400" :show="p.peerId === driverPeerId()">· Driver</span>
+      </span>
+    </div>
+
+    <div
+      class="flex overflow-hidden relative flex-1 items-center justify-center min-h-[420px] bg-black border border-white/10 rounded-2xl"
+      @mousedown="onStageDown($event)"
+      @mousemove="onStageMove($event)"
+      @mouseup="onStageUp()"
+    >
+      <img :show="Boolean(frameUrl())" :src="frameUrl()" alt="Shared screen" class="object-contain max-h-[75vh] w-full select-none" draggable="false" />
+      <div :show="!frameUrl()" class="p-8 text-center">
+        <p class="font-medium text-neutral-300 text-sm">Waiting for host to share screen in this room…</p>
+        <p class="mt-1 text-neutral-500 text-xs">You can already talk via Join Voice or draw live annotations on the canvas.</p>
+      </div>
+      <svg class="absolute inset-0 h-full w-full pointer-events-none" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+        <path
+          :for="s in strokes()"
+          :key="s.id"
+          :d="strokePath(s.points)"
+          :stroke="s.color"
+          :stroke-width="s.tool === 'laser' ? 5 : 3.5"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </div>
+  </section>
+</main>

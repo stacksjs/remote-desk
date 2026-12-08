@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Remote Desk — Permissions Helper</title>
+  <title>Near — Permissions Helper</title>
   <link rel="icon" type="image/png" href="/api/desk/app-icon" />
   <style>
     *, *::before, *::after { box-sizing: border-box; }
@@ -328,6 +328,9 @@
 
     interface CraftHelperGlobal {
       craft?: {
+        app?: {
+          relaunch?: () => void
+        }
         window?: {
           startDrag?: () => void
           close?: () => void
@@ -358,7 +361,7 @@
       : ''
 
     const focusedKind = state<FocusKind>(initialFocus)
-    const appPath = state('/Applications/Remote Desk.app')
+    const appPath = state('/Applications/Near.app')
     const appExists = state(false)
     const screenRecording = state(false)
     const accessibility = state(false)
@@ -571,6 +574,16 @@
       pointerDragged = false
     }
 
+    function relaunchNear(): void {
+      statusNote.set('Relaunching Near to apply macOS permissions…')
+      const relaunchFn = (globalThis as unknown as CraftHelperGlobal).craft?.app?.relaunch
+      if (typeof relaunchFn === 'function') {
+        relaunchFn()
+        return
+      }
+      void apiPost('/api/self-update/relaunch')
+    }
+
     function closeHelper(): void {
       notifyMainWindow()
       const closeFn = (globalThis as unknown as CraftHelperGlobal).craft?.window?.close
@@ -621,7 +634,7 @@
   </script>
 
   <header class="titlebar">
-    <span class="titlebar-label">Remote Desk Permissions</span>
+    <span class="titlebar-label">Near Permissions</span>
   </header>
 
   <main class="helper-shell">
@@ -631,27 +644,28 @@
         role="button"
         tabindex="0"
         draggable="true"
-        aria-label="Drag Remote Desk.app into macOS System Settings"
+        aria-label="Drag Near.app into macOS System Settings"
         title="Drag this icon directly into macOS System Settings"
         @dragstart="onIconDragStart($event)"
         @mousedown="onIconMouseDown($event)"
         @mousemove="onIconMouseMove($event)"
       >
-        <img src="/api/desk/app-icon" alt="Remote Desk App Icon" draggable="false" />
+        <img src="/api/desk/app-icon" alt="Near App Icon" draggable="false" />
         <span class="drag-badge">Drag me</span>
       </div>
-      <h1 class="drag-title">Drag Remote Desk into System Settings</h1>
+      <h1 class="drag-title">Drag Near into System Settings</h1>
       <p class="drag-sub">
-        Open a System Settings pane below, then drag this Remote Desk icon straight into the privacy list to approve it.
+        Open a System Settings pane below, then drag this Near icon straight into the privacy list to approve it.
       </p>
       <div class="drag-meta">
         <span class="path-pill" :title="appPath()" :text="appPath()"></span>
         <button type="button" class="btn btn-sm" @click="revealInFinder()">Reveal in Finder</button>
+        <button type="button" class="btn btn-sm" @click="relaunchNear()">Relaunch Near</button>
       </div>
     </section>
 
     <div class="done-banner" :show="allReady()">
-      <span>All permissions granted — this Mac is ready for remote control.</span>
+      <span>All permissions granted — this Mac is ready for Near.</span>
       <button type="button" class="btn btn-primary btn-sm" @click="closeHelper()">Done</button>
     </div>
 

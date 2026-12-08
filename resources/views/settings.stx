@@ -97,12 +97,18 @@
             <button type="submit" class="rd-btn">Save</button>
           </form>
         </SettingsRow>
-        <SettingsRow label="This Mac's Desk ID" description="Share this 9-digit code so approved peers can connect." icon="i-f7-desktopcomputer" tone="indigo" setting="desk-id" keywords="code id address">
+        <SettingsRow label="This Mac's Near ID" description="Share this 9-digit code so approved peers can connect." icon="i-f7-desktopcomputer" tone="indigo" setting="desk-id" keywords="code id address">
           <span class="rd-mono rd-val" :text="deskFormattedId()"></span>
+        </SettingsRow>
+        <SettingsRow label="Launch Near at login" description="Keep Near ready in your macOS menu bar after restarting." icon="i-f7-power" tone="green" setting="launch-at-login" keywords="autostart startup boot">
+          <Switch variant="mac" :checked="launchAtLogin()" @change="toggleLaunchAtLogin(Boolean($event.detail ?? $event))" />
         </SettingsRow>
       </SettingsGroup>
 
-      <SettingsGroup header="Session Defaults" footer="Incoming viewers still require explicit approval unless an unattended PIN is set.">
+      <SettingsGroup header="Privacy &amp; Session Defaults" footer="Privacy Shield excludes password managers and messengers while sharing. Incoming viewers still require approval unless an unattended PIN is set.">
+        <SettingsRow label="Privacy Shield" description="Hide 1Password, Messages, Mail, Slack, and Notification Center while sharing." icon="i-f7-eye-slash-fill" tone="teal" setting="privacy-shield" keywords="privacy shield hide sensitive apps">
+          <Switch variant="mac" :checked="privacyShieldEnabled()" @change="togglePrivacyShield(Boolean($event.detail ?? $event))" />
+        </SettingsRow>
         <SettingsRow label="Allow keyboard and mouse input" description="Let approved peers control the cursor and type on this Mac." icon="i-f7-keyboard" tone="blue" setting="desk-input" keywords="mouse cursor control">
           <Switch variant="mac" :checked="Boolean(deskDefaultPerms().control)" @change="updateDeskPerm('control', Boolean($event.detail ?? $event))" />
         </SettingsRow>
@@ -165,9 +171,9 @@
     </SettingsPane>
 
     <SettingsPane id="software-update" title="Software Update">
-      <SettingsGroup header="Remote Desk Updates" footer="Checks GitHub Releases (stacksjs/remote-desk). Packaged macOS builds verify SHA-256 and code signature before replacing the app bundle.">
+      <SettingsGroup header="Near Updates" footer="Checks GitHub Releases (stacksjs/remote-desk). Packaged macOS builds verify SHA-256 and code signature before replacing the app bundle.">
         <SettingsUpdateRow
-          appName="Remote Desk"
+          appName="Near"
           :status="updateStatus()"
           @check="checkUpdate()"
           @install="installUpdate()"
@@ -180,12 +186,15 @@
     </SettingsPane>
 
     <SettingsPane id="about" title="About">
-      <SettingsGroup header="Remote Desk" footer="Local-first remote desktop built with Stacks, STX, Craft, and ts-remote-desk.">
+      <SettingsGroup header="Near" footer="Calm, native screen sharing, pair collaboration, and personal Mac control. Built with Stacks, STX, Craft, and ts-remote-desk.">
         <SettingsRow label="Application" setting="about-app">
-          <span class="rd-val">Remote Desk</span>
+          <span class="rd-val">Near</span>
+        </SettingsRow>
+        <SettingsRow label="Website" setting="about-url">
+          <span class="rd-mono rd-val">near.stacksjs.com</span>
         </SettingsRow>
         <SettingsRow label="Version" setting="about-version">
-          <span class="rd-mono rd-val" :text="updateStatus()?.currentVersion || '0.1.0'"></span>
+          <span class="rd-mono rd-val" :text="updateStatus()?.currentVersion || '0.2.0'"></span>
         </SettingsRow>
         <SettingsRow label="Engine" setting="about-engine">
           <span class="rd-mono rd-val">ts-remote-desk</span>
@@ -252,6 +261,8 @@
     const deskHasPin = derived(() => Boolean(deskSnapshot()?.hasUnattendedPin))
     const deskPermissions = derived(() => deskSnapshot()?.systemPermissions || { supported: false, screenRecording: false, accessibility: false })
     const notifGranted = state(false)
+    const launchAtLogin = state(false)
+    const privacyShieldEnabled = derived(() => deskSnapshot()?.privacyShield?.enabled !== false)
     const deskDefaultPerms = derived<DeskPermissions>(() => deskSnapshot()?.defaultPermissions || { control: true, clipboard: true, fileTransfer: true, audio: false })
     const deskDefaultQuality = derived(() => deskSnapshot()?.quality || 'balanced')
 
@@ -411,6 +422,43 @@
       }
       catch {
         showToast('Could not reach Remote Desk agent')
+      }
+    }
+
+    async function togglePrivacyShield(enabled: boolean): Promise<void> {
+      try {
+        const res = await apiPost('/api/desk/privacy-shield', { enabled })
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        notifyDeskChanged()
+        showToast(enabled ? 'Privacy Shield enabled' : 'Privacy Shield disabled')
+      }
+      catch {
+        showToast('Could not update Privacy Shield')
+      }
+    }
+
+    async function refreshLaunchAtLogin(): Promise<void> {
+      try {
+        const res = await apiGet('/api/desk/autostart')
+        if (typeof res.enabled === 'boolean')
+          launchAtLogin.set(res.enabled)
+      }
+      catch {}
+    }
+
+    async function toggleLaunchAtLogin(enabled: boolean): Promise<void> {
+      try {
+        const res = await apiPost('/api/desk/autostart', { enabled })
+        if (res.success === false) {
+          showToast(res.error || 'Could not update Launch at Login')
+          return
+        }
+        launchAtLogin.set(Boolean(res.enabled))
+        showToast(enabled ? 'Near will start at login' : 'Launch at Login disabled')
+      }
+      catch {
+        showToast('Could not reach Near agent')
       }
     }
 
@@ -607,6 +655,7 @@
 
     useEventListener('focus', () => {
       void refreshDesk()
+      void refreshLaunchAtLogin()
       void refreshNotificationStatus()
     }, { target: window })
 
@@ -620,6 +669,7 @@
         }, 0)
       }
       void refreshDesk()
+      void refreshLaunchAtLogin()
       void refreshNotificationStatus()
       void refreshUpdateStatus()
       const timer = setInterval(() => {

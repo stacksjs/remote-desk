@@ -6,7 +6,7 @@ interface NativeIncomingRequest {
 }
 
 const deskId = state('Loading...')
-const statusLine = state('Starting Remote Desk agent...')
+const statusLine = state('Starting Near agent...')
 const hosting = state(false)
 const busy = state(false)
 const remoteTarget = state('')
@@ -36,7 +36,7 @@ async function refresh(): Promise<void> {
     )
   }
   catch {
-    statusLine.set('Waiting for local Remote Desk agent...')
+    statusLine.set('Waiting for local Near agent...')
   }
 }
 
@@ -56,7 +56,7 @@ async function toggleShare(): Promise<void> {
     await refresh()
   }
   catch {
-    connectStatus.set('Could not reach local Remote Desk agent')
+    connectStatus.set('Could not reach local Near agent')
   }
   finally {
     busy.set(false)
@@ -115,7 +115,7 @@ async function connectRemote(): Promise<void> {
     connectStatus.set(res.ok && data.success ? `Connected to ${remoteTarget()}` : (data.error || 'Could not connect'))
   }
   catch {
-    connectStatus.set('Could not reach local Remote Desk agent')
+    connectStatus.set('Could not reach local Near agent')
   }
   finally {
     busy.set(false)

@@ -54,6 +54,8 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
       <span :text="(desk.deskViewOnlyActive() ? 'View-only session' : 'Full remote control') + (desk.deskSession()?.remoteOs ? ' · ' + desk.deskSession()?.remoteOs : '') + (desk.deskSessionElapsed() ? ' · ' + desk.deskSessionElapsed() : '')"></span>
     </div>
     <div class="glass-banner-actions">
+      <button type="button" class="glass-pill-muted" @click="desk.openSessionHud()">Floating HUD</button>
+      <button type="button" class="glass-pill-muted" @click="desk.openAnnotationOverlay()">Overlay</button>
       <button type="button" class="glass-pill-muted" :show="Boolean(desk.deskSession()?.permissions?.clipboard)" @click="desk.pushDeskClipboard()">Push Clipboard</button>
       <button type="button" class="glass-pill-danger" @click="desk.disconnectDesk()">Disconnect Viewer</button>
     </div>
@@ -250,19 +252,39 @@ const desk = useStore<RemoteDeskStore>('remoteDesk')
     </div>
 
     <div class="hub-intro">
-      <h1 class="hub-name">Remote Desk</h1>
+      <h1 class="hub-name">Near</h1>
       <p class="hub-headline">
         <span class="mono-num" :text="desk.deskFormattedId()"></span>
       </p>
       <p class="hub-lede">
-        Share this Mac by its 9-digit Desk ID or control another computer over your own relay. Every session requires explicit approval or your unattended PIN.
+        Every screen, right here. Share this Mac by its 9-digit Near ID, open a zero-install pairing room for up to 10 people, or control your Mac from iPhone.
       </p>
 
       <div class="hub-features">
+        <button type="button" class="hub-feature" @click="desk.startPairingRoom()">
+          <span class="hub-feature-icon" aria-hidden="true"><span class="i-f7-person-2-fill"></span></span>
+          <span class="hub-feature-text">
+            <span class="hub-feature-name" :text="desk.activeRoom() ? 'Pairing Room Live — Copy Invite Link' : 'Start Instant Pairing Room'"></span>
+            <span class="hub-feature-desc" :text="desk.activeRoom() ? ('near.stacksjs.com/join/' + desk.activeRoom()?.roomId + ' · ' + (desk.activeRoom()?.participants?.length || 1) + ' connected') : 'Invite up to 10 collaborators with a browser link — voice, annotations &amp; driver swap.'"></span>
+          </span>
+          <span class="hub-feature-metric" :text="desk.activeRoom() ? 'Copy Link' : 'Start Room'"></span>
+          <span class="hub-feature-chevron i-f7-chevron-right" aria-hidden="true"></span>
+        </button>
+
+        <button type="button" class="hub-feature" @click="desk.togglePrivacyShield()">
+          <span class="hub-feature-icon" aria-hidden="true"><span class="i-f7-eye-slash-fill"></span></span>
+          <span class="hub-feature-text">
+            <span class="hub-feature-name">Privacy Shield</span>
+            <span class="hub-feature-desc">Automatically excludes 1Password, Messages, Mail, Slack, and notifications when sharing.</span>
+          </span>
+          <span class="hub-feature-metric" :text="desk.privacyShieldEnabled() ? 'Protected' : 'Paused'"></span>
+          <span class="hub-feature-chevron i-f7-chevron-right" aria-hidden="true"></span>
+        </button>
+
         <button type="button" class="hub-feature" @click="desk.copyDeskId()">
           <span class="hub-feature-icon" aria-hidden="true"><span class="i-f7-doc-on-doc"></span></span>
           <span class="hub-feature-text">
-            <span class="hub-feature-name">Copy this Mac's Desk ID</span>
+            <span class="hub-feature-name">Copy this Mac's Near ID</span>
             <span class="hub-feature-desc" :text="desk.deskRelaySummary()"></span>
           </span>
           <span class="hub-feature-metric mono-num" :text="desk.deskFormattedId()"></span>

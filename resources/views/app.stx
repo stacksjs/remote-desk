@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Remote Desk</title>
+  <title>Near</title>
   @appearanceBootstrap({
     storageKey: "remote-desk-appearance",
     colorMode: { key: "colorMode", attribute: "color-mode", default: "system" },
@@ -1141,6 +1141,17 @@
         window?: {
           open?: (opts: Record<string, unknown>) => Promise<void>
           startDrag?: () => void
+          show?: () => void
+        }
+        app?: {
+          quit?: () => void
+          relaunch?: () => void
+        }
+        tray?: {
+          setTitle?: (title: string) => void
+          setTooltip?: (tooltip: string) => void
+          setMenu?: (items: Array<{ id?: string, label?: string, type?: string, enabled?: boolean }>) => void
+          onMenuAction?: (cb: (action: string | { id?: string, action?: string }) => void) => (() => void) | void
         }
         notifications?: {
           getPermissionStatus?: () => Promise<string>
@@ -1159,9 +1170,9 @@
     const SIDEBAR_KEY = 'remote-desk-sidebar-collapsed'
     const SETTINGS_STORAGE_KEY = 'remote-desk'
     const TAB_META: Record<TabId, { title: string, tone: string }> = {
-      desk: { title: 'Remote Desk', tone: 'desk' },
-      addressbook: { title: 'Address Book', tone: 'overview' },
-      relay: { title: 'Relay & Access', tone: 'tunnels' },
+      desk: { title: 'Near', tone: 'desk' },
+      addressbook: { title: 'Saved Macs', tone: 'overview' },
+      relay: { title: 'Relay & Privacy', tone: 'tunnels' },
     }
 
     const searchParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams()
@@ -1367,6 +1378,8 @@
       return !perms.screenRecording || !perms.accessibility || notificationStatus() !== 'granted'
     })
     const deskDefaultQuality = derived(() => deskSnapshot()?.quality || 'balanced')
+    const privacyShieldEnabled = derived(() => deskSnapshot()?.privacyShield?.enabled !== false)
+    const activeRoom = derived(() => deskSnapshot()?.activeRoom || null)
     const deskActiveDisplay = derived(() => deskSnapshot()?.activeDisplay || 1)
     const deskDisplays = derived<DeskDisplayInfo[]>(() => deskSnapshot()?.displays || [])
     const deskTransfers = derived<DeskTransferItem[]>(() => deskSnapshot()?.transfers || [])
@@ -1482,6 +1495,8 @@
         const res = await apiGet('/api/desk/status')
         if (res.desk) {
           deskSnapshot.set(res.desk)
+          notifyIncomingRequest(res.desk.incomingRequest)
+          syncMenuBarTray()
           if (!deskRelayInput())
             deskRelayInput.set(res.desk.relayUrl || '')
         }
@@ -1718,7 +1733,7 @@
       if (!req || req.requestId === lastNotifiedRequestId)
         return
       lastNotifiedRequestId = req.requestId
-      const title = 'Incoming Remote Desk Request'
+      const title = 'Incoming Near Request'
       const body = `${req.peerName || 'Remote device'} (${formatDeskCode(req.peerId)}) wants to connect to this Mac.`
       const g = globalThis as unknown as CraftGlobal
       if (typeof g.craft?.notifications?.show === 'function') {
@@ -2022,6 +2037,139 @@
       }
     }
 
+    function syncMenuBarTray(): void {
+      const tray = (globalThis as unknown as CraftGlobal).craft?.tray
+      if (!tray)
+        return
+      const snap = deskSnapshot()
+      const online = Boolean(snap?.hosting)
+      const room = snap?.activeRoom
+      const id = snap?.formattedDeskId || ''
+      try {
+        tray.setTitle?.(room ? `Near · ${room.participants.length}` : online ? 'Near ●' : 'Near')
+        tray.setTooltip?.(online ? `Near Online · ${id}` : 'Near — Click to open')
+        tray.setMenu?.([
+          { id: 'status', label: online ? `Online · ${id}` : 'Standby (Not Sharing)', enabled: false },
+          { type: 'separator' },
+          { id: 'toggle-host', label: online ? 'Stop Sharing This Mac' : 'Start Sharing This Mac' },
+          { id: 'copy-id', label: `Copy Near ID (${id || '---'})`, enabled: Boolean(id) },
+          { id: 'start-room', label: room ? `Copy Room Link (${room.roomId})` : 'Start Pairing Room & Copy Link' },
+          { id: 'toggle-shield', label: privacyShieldEnabled() ? 'Privacy Shield: On' : 'Privacy Shield: Off' },
+          { type: 'separator' },
+          { id: 'open-hud', label: 'Floating Session HUD' },
+          { id: 'open-permissions', label: 'Permissions Helper…' },
+          { id: 'open-settings', label: 'Settings…' },
+          { id: 'show-window', label: 'Open Near Window' },
+          { type: 'separator' },
+          { id: 'quit', label: 'Quit Near' },
+        ])
+      }
+      catch {}
+    }
+
+    async function togglePrivacyShield(): Promise<void> {
+      const next = !privacyShieldEnabled()
+      try {
+        const res = await apiPost('/api/desk/privacy-shield', { enabled: next })
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        syncMenuBarTray()
+        showToast(next ? 'Privacy Shield enabled (private apps hidden)' : 'Privacy Shield paused')
+      }
+      catch {
+        showToast('Could not update Privacy Shield')
+      }
+    }
+
+    function openSessionHud(): void {
+      const craftWin = (globalThis as unknown as CraftGlobal).craft?.window
+      const url = `${location.origin}/session-hud`
+      if (typeof craftWin?.open === 'function') {
+        void craftWin.open({
+          name: 'session-hud',
+          title: 'Near HUD',
+          url,
+          width: 490,
+          height: 54,
+          alwaysOnTop: true,
+          frameless: true,
+          transparent: true,
+          resizable: false,
+          minimizable: false,
+          chromeControls: false,
+        }).catch(() => {
+          window.open(url, 'near-hud', 'width=490,height=64,resizable=no')
+        })
+        return
+      }
+      window.open(url, 'near-hud', 'width=490,height=64,resizable=no')
+    }
+
+    function openAnnotationOverlay(): void {
+      const craftWin = (globalThis as unknown as CraftGlobal).craft?.window
+      const url = `${location.origin}/overlay`
+      if (typeof craftWin?.open === 'function') {
+        void craftWin.open({
+          name: 'near-overlay',
+          title: 'Near Overlay',
+          url,
+          frameless: true,
+          transparent: true,
+          alwaysOnTop: true,
+          ignoresMouseEvents: true,
+          fullscreen: true,
+          hasShadow: false,
+          chromeControls: false,
+        }).catch(() => {})
+        showToast('Click-through annotations overlay active')
+      }
+      else {
+        window.open(url, 'near-overlay', 'width=900,height=600')
+      }
+    }
+
+    async function startPairingRoom(): Promise<void> {
+      const current = activeRoom()
+      if (current) {
+        const link = `https://near.stacksjs.com/join/${current.roomId}`
+        try { await navigator.clipboard.writeText(link) }
+        catch {}
+        showToast(`Copied room link: ${link}`)
+        return
+      }
+      const code = `near-${Math.random().toString(36).slice(2, 6)}-${Math.random().toString(36).slice(2, 6)}`
+      try {
+        const res = await apiPost('/api/desk/rooms/join', { roomId: code, role: 'host' })
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        syncMenuBarTray()
+        if (res.success) {
+          const link = `https://near.stacksjs.com/join/${code}`
+          try { await navigator.clipboard.writeText(link) }
+          catch {}
+          openSessionHud()
+          showToast(`Room ${code} live — invite link copied`)
+        }
+        else {
+          showToast(res.error || 'Could not start pairing room')
+        }
+      }
+      catch {
+        showToast('Could not reach Near agent')
+      }
+    }
+
+    async function leavePairingRoom(): Promise<void> {
+      try {
+        const res = await apiPost('/api/desk/rooms/leave')
+        if (res.desk)
+          deskSnapshot.set(res.desk)
+        syncMenuBarTray()
+        showToast('Left pairing room')
+      }
+      catch {}
+    }
+
     async function setDeskQuality(quality: DeskQuality): Promise<void> {
       try {
         const res = await apiPost('/api/desk/quality', { quality })
@@ -2296,6 +2444,7 @@
           if (data.desk) {
             deskSnapshot.set(data.desk)
             notifyIncomingRequest(data.desk.incomingRequest)
+            syncMenuBarTray()
             if (!deskRelayInput())
               deskRelayInput.set(data.desk.relayUrl || '')
           }
@@ -2362,8 +2511,30 @@
       }
       window.addEventListener('storage', onStorage)
 
+      let stopTrayMenu: (() => void) | undefined
+      try {
+        const tray = (globalThis as unknown as CraftGlobal).craft?.tray
+        const unsub = tray?.onMenuAction?.((payload) => {
+          const actionId = typeof payload === 'string' ? payload : (payload?.id || payload?.action || '')
+          if (actionId === 'toggle-host') void toggleDeskHosting()
+          else if (actionId === 'copy-id') void copyDeskId()
+          else if (actionId === 'start-room') void startPairingRoom()
+          else if (actionId === 'toggle-shield') void togglePrivacyShield()
+          else if (actionId === 'open-hud') openSessionHud()
+          else if (actionId === 'open-permissions') openPermissionHelper()
+          else if (actionId === 'open-settings') openSettings()
+          else if (actionId === 'show-window') (globalThis as unknown as CraftGlobal).craft?.window?.show?.()
+          else if (actionId === 'quit') (globalThis as unknown as CraftGlobal).craft?.app?.quit?.()
+        })
+        if (typeof unsub === 'function')
+          stopTrayMenu = unsub
+        syncMenuBarTray()
+      }
+      catch {}
+
       onDestroy(() => {
         closeStream()
+        stopTrayMenu?.()
         clearInterval(clockTimer)
         clearInterval(pollTimer)
         clearInterval(frameTimer)
@@ -2418,6 +2589,8 @@
       permissionsPromptDismissed,
       needsSystemSetup,
       deskDefaultQuality,
+      privacyShieldEnabled,
+      activeRoom,
       deskActiveDisplay,
       deskDisplays,
       deskTransfers,
@@ -2477,6 +2650,11 @@
       saveDeskRelay,
       setDeskQuality,
       setDeskDisplay,
+      togglePrivacyShield,
+      openSessionHud,
+      openAnnotationOverlay,
+      startPairingRoom,
+      leavePairingRoom,
       pushDeskClipboard,
       triggerDeskFilePicker,
       uploadDeskFile,

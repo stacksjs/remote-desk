@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Near — Session HUD</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    .hud {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 100%;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(15, 18, 24, 0.88);
+      color: #f4f4f5;
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+    }
+    .hud-drag {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+      cursor: grab;
+      padding: 2px 4px;
+    }
+    .hud-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2dd4bf;
+      box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.25);
+      flex: none;
+    }
+    .hud-label {
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hud-meta {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.62);
+      font-variant-numeric: tabular-nums;
+      flex: none;
+    }
+    .hud-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f4f4f5;
+      font: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+    .hud-btn:hover { background: rgba(255, 255, 255, 0.16); }
+    .hud-btn.is-on {
+      background: rgba(13, 148, 136, 0.35);
+      border-color: rgba(45, 212, 191, 0.55);
+      color: #99f6e4;
+    }
+    .hud-btn-end {
+      border-color: transparent;
+      background: #dc2626;
+      color: #ffffff;
+    }
+    .hud-btn-end:hover { background: #ef4444; }
+  </style>
+</head>
+<body>
+  <script client>
+    import type { DeskSnapshot } from '../functions/desk-api'
+    import { apiGet, apiPost, connectDeskStream } from '../functions/desk-api'
+
+    interface CraftHudGlobal {
+      craft?: {
+        window?: {
+          startDrag?: () => void
+          open?: (opts: Record<string, unknown>) => Promise<void>
+          close?: () => void
+        }
+      }
+    }
+
+    const snap = state<DeskSnapshot | null>(null)
+    const overlayOpen = state(false)
+
+    const peerLabel = derived(() => {
+      const s = snap()
+      if (s?.activeRoom)
+        return `Room ${s.activeRoom.roomId} (${s.activeRoom.participants.length})`
+      if (s?.session?.remoteName)
+        return s.session.remoteName
+      return s?.hosting ? `Near · ${s.formattedDeskId}` : 'Near Session'
+    })
+
+    const latencyLabel = derived(() => {
+      const ms = snap()?.session?.latencyMs
+      return ms ? `${ms}ms` : snap()?.hosting ? 'live' : 'idle'
+    })
+
+    const shieldOn = derived(() => Boolean(snap()?.privacyShield?.enabled))
+
+    async function toggleShield(): Promise<void> {
+      const next = !shieldOn()
+      const res = await apiPost('/api/desk/privacy-shield', { enabled: next })
+      if (res.desk)
+        snap.set(res.desk)
+    }
+
+    function openOverlay(): void {
+      const next = !overlayOpen()
+      overlayOpen.set(next)
+      const craftWin = (globalThis as unknown as CraftHudGlobal).craft?.window
+      if (next && typeof craftWin?.open === 'function') {
+        void craftWin.open({
+          name: 'near-overlay',
+          title: 'Near Overlay',
+          url: `${location.origin}/overlay`,
+          frameless: true,
+          transparent: true,
+          alwaysOnTop: true,
+          ignoresMouseEvents: true,
+          fullscreen: true,
+          hasShadow: false,
+        }).catch(() => {})
+      }
+    }
+
+    async function clearDrawings(): Promise<void> {
+      await apiPost('/api/desk/annotations', { tool: 'clear' })
+    }
+
+    async function endSession(): Promise<void> {
+      await apiPost('/api/desk/disconnect')
+      await apiPost('/api/desk/rooms/leave')
+      const closeFn = (globalThis as unknown as CraftHudGlobal).craft?.window?.close
+      if (typeof closeFn === 'function')
+        closeFn()
+      else
+        window.close()
+    }
+
+    function startHudDrag(event: MouseEvent): void {
+      if (event.button !== 0)
+        return
+      const drag = (globalThis as unknown as CraftHudGlobal).craft?.window?.startDrag
+      if (typeof drag === 'function')
+        drag()
+    }
+
+    onMount(() => {
+      void apiGet('/api/desk/status').then((res) => {
+        if (res.desk)
+          snap.set(res.desk)
+      })
+      const closeStream = connectDeskStream({
+        onSnapshot: (data) => {
+          if (data.desk)
+            snap.set(data.desk)
+        },
+        onFrame: () => {},
+      })
+      return () => closeStream()
+    })
+  </script>
+
+  <div class="hud" role="toolbar" aria-label="Near active session controls">
+    <div class="hud-drag" @mousedown="startHudDrag($event)">
+      <span class="hud-dot" aria-hidden="true"></span>
+      <span class="hud-label" :text="peerLabel()"></span>
+      <span class="hud-meta" :text="latencyLabel()"></span>
+    </div>
+    <button
+      type="button"
+      class="hud-btn"
+      :class="shieldOn() ? 'is-on' : ''"
+      @click="toggleShield()"
+      :text="shieldOn() ? 'Shield On' : 'Shield Off'"
+    ></button>
+    <button
+      type="button"
+      class="hud-btn"
+      :class="overlayOpen() ? 'is-on' : ''"
+      @click="openOverlay()"
+    >Overlay</button>
+    <button type="button" class="hud-btn" @click="clearDrawings()">Clear Ink</button>
+    <button type="button" class="hud-btn hud-btn-end" @click="endSession()">End</button>
+  </div>
+</body>
+</html>

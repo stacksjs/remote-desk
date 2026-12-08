@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Near — Screen Overlay</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: transparent !important;
+      pointer-events: none;
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+    }
+    .overlay-svg {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+    }
+    .cursor-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+    .peer-cursor {
+      position: fixed;
+      top: 0;
+      left: 0;
+      display: inline-flex;
+      align-items: flex-start;
+      gap: 4px;
+      will-change: transform;
+      transition: transform 60ms linear;
+    }
+    .peer-tag {
+      margin-top: 14px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #061312;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <script client>
+    import type { DeskAnnotationStroke, DeskPeerCursor } from '../functions/desk-api'
+    import { apiGet, connectDeskStream } from '../functions/desk-api'
+
+    interface CraftOverlayGlobal {
+      craft?: {
+        window?: {
+          setIgnoresMouseEvents?: (on: boolean) => void
+        }
+      }
+    }
+
+    const cursors = state<DeskPeerCursor[]>([])
+    const strokes = state<DeskAnnotationStroke[]>([])
+
+    function strokePath(points: Array<{ x: number, y: number }>): string {
+      if (!points || points.length === 0)
+        return ''
+      return points.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${(p.x * 1000).toFixed(1)} ${(p.y * 1000).toFixed(1)}`).join(' ')
+    }
+
+    function cursorTransform(c: DeskPeerCursor): string {
+      const px = Math.round(c.x * (typeof window !== 'undefined' ? window.innerWidth : 1440))
+      const py = Math.round(c.y * (typeof window !== 'undefined' ? window.innerHeight : 900))
+      return `translate3d(${px}px, ${py}px, 0)`
+    }
+
+    onMount(() => {
+      try {
+        (globalThis as unknown as CraftOverlayGlobal).craft?.window?.setIgnoresMouseEvents?.(true)
+      }
+      catch {}
+
+      void apiGet('/api/desk/status').then((res) => {
+        if (res.desk?.peerCursors) cursors.set(res.desk.peerCursors)
+        if (res.desk?.annotations) strokes.set(res.desk.annotations)
+      })
+
+      const closeStream = connectDeskStream({
+        onSnapshot: (data) => {
+          if (data.desk?.peerCursors) cursors.set(data.desk.peerCursors)
+          if (data.desk?.annotations) strokes.set(data.desk.annotations)
+        },
+        onFrame: () => {},
+      })
+      return () => closeStream()
+    })
+  </script>
+
+  <svg class="overlay-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+    <path
+      :for="s in strokes()"
+      :key="s.id"
+      :d="strokePath(s.points)"
+      :stroke="s.color || '#2dd4bf'"
+      :stroke-width="s.tool === 'laser' ? 5 : 3.5"
+      fill="none"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      :opacity="s.tool === 'laser' ? 0.85 : 0.92"
+    />
+  </svg>
+
+  <div class="cursor-layer" aria-hidden="true">
+    <div
+      class="peer-cursor"
+      :for="c in cursors()"
+      :key="c.peerId"
+      :style="'transform:' + cursorTransform(c)"
+    >
+      <svg width="18" height="22" viewBox="0 0 18 22" fill="none">
+        <path d="M1 1L1 17L5.5 13L9 20L11.5 18.8L8 12L14.5 11.5L1 1Z" :fill="c.color || '#2dd4bf'" stroke="#0b0e11" stroke-width="1.4" />
+      </svg>
+      <span class="peer-tag" :style="'background:' + (c.color || '#2dd4bf')" :text="c.peerName"></span>
+    </div>
+  </div>
+</body>
+</html>

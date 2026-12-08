@@ -47,9 +47,54 @@ export interface DeskAddressEntry {
 export interface DeskDisplayInfo {
   index: number
   id: number
+  originX?: number
+  originY?: number
   width: number
   height: number
   isMain: boolean
+}
+
+export interface PrivacyShieldConfig {
+  enabled: boolean
+  excludedApps: string[]
+}
+
+export interface DeskPeerCursor {
+  peerId: string
+  peerName: string
+  color: string
+  x: number
+  y: number
+  visible: boolean
+  updatedAt: number
+}
+
+export interface DeskAnnotationStroke {
+  id: string
+  peerId: string
+  peerName: string
+  color: string
+  tool: 'pen' | 'laser' | 'clear'
+  points: Array<{ x: number, y: number }>
+  ttlMs?: number
+  createdAt: number
+}
+
+export interface DeskRoomParticipant {
+  peerId: string
+  name: string
+  os: string
+  color: string
+  role: 'host' | 'driver' | 'viewer'
+  joinedAt: number
+}
+
+export interface DeskRoomSnapshot {
+  roomId: string
+  hostPeerId: string
+  driverPeerId: string
+  participants: DeskRoomParticipant[]
+  createdAt: number
 }
 
 export interface DeskTransferItem {
@@ -106,8 +151,14 @@ export interface DeskSnapshot {
   hasUnattendedPin: boolean
   defaultPermissions: DeskPermissions
   quality: DeskQuality
+  privacyShield?: PrivacyShieldConfig
   activeDisplay?: number
   displays?: DeskDisplayInfo[]
+  remoteDisplays?: DeskDisplayInfo[]
+  remoteActiveDisplay?: number
+  peerCursors?: DeskPeerCursor[]
+  annotations?: DeskAnnotationStroke[]
+  activeRoom?: DeskRoomSnapshot | null
   systemPermissions: DeskSystemPermissions
   incomingRequest: DeskIncomingRequest | null
   session: DeskSessionInfo
@@ -179,9 +230,12 @@ export interface DeskApiResponse {
   seq?: number
   session?: DeskSessionInfo
   url?: string
+  universalUrl?: string
   relayUrl?: string
   svg?: string
   link?: PendingDeepLink | null
+  enabled?: boolean
+  room?: DeskRoomSnapshot | null
   appPath?: string | null
   appExists?: boolean
   appName?: string
@@ -255,6 +309,8 @@ export interface RemoteDeskStore {
   permissionsPromptDismissed: WritableSignal<boolean>
   needsSystemSetup: ReadonlySignal<boolean>
   deskDefaultQuality: ReadonlySignal<DeskQuality>
+  privacyShieldEnabled: ReadonlySignal<boolean>
+  activeRoom: ReadonlySignal<DeskRoomSnapshot | null>
   deskActiveDisplay: ReadonlySignal<number>
   deskDisplays: ReadonlySignal<DeskDisplayInfo[]>
   deskTransfers: ReadonlySignal<DeskTransferItem[]>
@@ -314,6 +370,11 @@ export interface RemoteDeskStore {
   saveDeskRelay: () => Promise<void>
   setDeskQuality: (quality: DeskQuality) => Promise<void>
   setDeskDisplay: (display: number) => Promise<void>
+  togglePrivacyShield: () => Promise<void>
+  openSessionHud: () => void
+  openAnnotationOverlay: () => void
+  startPairingRoom: () => Promise<void>
+  leavePairingRoom: () => Promise<void>
   pushDeskClipboard: () => Promise<void>
   triggerDeskFilePicker: () => void
   uploadDeskFile: (event: Event) => Promise<void>

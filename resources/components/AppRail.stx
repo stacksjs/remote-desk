@@ -24,7 +24,7 @@ const rail = useStore<RemoteDeskStore>('remoteDesk')
       <span class="side-tile" aria-hidden="true">
         <span class="i-f7-desktopcomputer"></span>
       </span>
-      <span class="side-label">Remote Desk</span>
+      <span class="side-label">Near</span>
       <span class="side-pulse" aria-hidden="true"></span>
       <kbd class="side-shortcut">⌘1</kbd>
     </button>
@@ -41,7 +41,7 @@ const rail = useStore<RemoteDeskStore>('remoteDesk')
       <span class="side-tile" aria-hidden="true">
         <span class="i-f7-rectangle-stack-fill"></span>
       </span>
-      <span class="side-label">Address Book</span>
+      <span class="side-label">Saved Macs</span>
       <span class="side-count" :show="rail.deskAddressBook().length > 0" :text="rail.deskAddressBook().length"></span>
       <kbd class="side-shortcut">⌘2</kbd>
     </button>
@@ -59,7 +59,7 @@ const rail = useStore<RemoteDeskStore>('remoteDesk')
       <span class="side-tile" aria-hidden="true">
         <span class="i-f7-antenna-radiowaves-left-right"></span>
       </span>
-      <span class="side-label">Relay &amp; Access</span>
+      <span class="side-label">Relay &amp; Privacy</span>
       <span class="side-pulse" aria-hidden="true"></span>
       <kbd class="side-shortcut">⌘3</kbd>
     </button>
