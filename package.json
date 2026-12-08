@@ -1,7 +1,7 @@
 {
   "name": "remote-desk",
   "type": "module",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "Near — calm, native screen sharing, pair collaboration, and personal Mac control for macOS, iOS, and Android.",
   "engines": {
