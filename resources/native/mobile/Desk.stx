@@ -314,8 +314,9 @@ const keyEnter = (): void => { triggerHaptic('selection'); mobileDesk.sendKey('E
     @endif
 
     @if(!inSession())
-      <text class="pb-2 pt-5 px-1 text-gray-500 text-xs tracking-wide uppercase dark:text-gray-400">Remote Machine</text>
-      <view class="overflow-hidden bg-white dark:bg-gray-900 rounded-2xl">
+      <view>
+        <text class="pb-2 pt-5 px-1 text-gray-500 text-xs tracking-wide uppercase dark:text-gray-400">Remote Machine</text>
+        <view class="overflow-hidden bg-white dark:bg-gray-900 rounded-2xl">
         <view class="px-4 py-3">
           <text class="pb-1 text-gray-500 text-xs dark:text-gray-400">9-Digit Desk ID</text>
           <text-input
@@ -363,11 +364,13 @@ const keyEnter = (): void => { triggerHaptic('selection'); mobileDesk.sendKey('E
             <text class="font-medium text-gray-900 text-sm dark:text-gray-100">Save</text>
           </a>
         </view>
+        </view>
       </view>
     @endif
 
     @if(inSession())
-      <view class="overflow-hidden mt-4 bg-black rounded-2xl">
+      <view>
+        <view class="overflow-hidden mt-4 bg-black rounded-2xl">
         @if(session().frameDataUrl)
           <image class="h-56 w-full" :src="session().frameDataUrl" @click="onFrameTap"></image>
         @endif
@@ -395,7 +398,8 @@ const keyEnter = (): void => { triggerHaptic('selection'); mobileDesk.sendKey('E
       </view>
 
       @if(canControl())
-        <text class="pb-2 pt-5 px-1 text-gray-500 text-xs tracking-wide uppercase dark:text-gray-400">Pointer &amp; Clicks</text>
+        <view>
+          <text class="pb-2 pt-5 px-1 text-gray-500 text-xs tracking-wide uppercase dark:text-gray-400">Pointer &amp; Clicks</text>
         <view class="p-4 bg-white dark:bg-gray-900 rounded-2xl">
           <text class="pb-3 text-center text-gray-500 text-xs dark:text-gray-400" :text="cursorLabel()"></text>
           <view class="gap-2 items-center">
@@ -471,6 +475,7 @@ const keyEnter = (): void => { triggerHaptic('selection'); mobileDesk.sendKey('E
             <a class="flex-1 items-center py-2 bg-amber-100 dark:bg-amber-950 rounded-lg" @click="keyLockScreen"><text class="font-medium text-amber-800 text-xs dark:text-amber-300">⌃⌘ Q Lock Mac</text></a>
           </view>
         </view>
+        </view>
       @endif
 
       <text class="pb-2 pt-5 px-1 text-gray-500 text-xs tracking-wide uppercase dark:text-gray-400">Stream Quality</text>
@@ -504,6 +509,9 @@ const keyEnter = (): void => { triggerHaptic('selection'); mobileDesk.sendKey('E
           <text class="w-4 text-base text-center text-teal-600 dark:text-teal-400" :text="isQuality('lossless') ? '✓' : ''"></text>
         </a>
       </view>
+      </view>
     @endif
+
+    <view class="h-24"></view>
   </scroll-view>
 </view>
