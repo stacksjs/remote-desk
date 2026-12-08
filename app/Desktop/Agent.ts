@@ -12,7 +12,7 @@ route.get('/api/desktop/status', (request: Request) => {
 
   const snap = getDeskManager().snapshot()
   return response.json({
-    app: 'Remote Desk',
+    app: 'Near',
     ok: true,
     deskId: snap.formattedDeskId,
     alias: snap.alias,
@@ -25,8 +25,9 @@ route.get('/api/desktop/status', (request: Request) => {
 
 /**
  * Webview desktop lifecycle hooks (handled by `@stacksjs/desktop` launcher):
- * captures `remotedesk://` URLs on first launch and second-instance handoffs
- * so the app immediately opens and pre-fills the target Desk ID / relay.
+ * captures `near://` and legacy `remotedesk://` URLs on first launch and
+ * second-instance handoffs so the app immediately opens and pre-fills the
+ * target Near ID, room, or relay.
  */
 export default {
   start(context: { launch?: { url?: string } }) {

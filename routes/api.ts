@@ -16,11 +16,13 @@ import {
   createDeskEventStream,
   ensureLocalRelayIfLoopback,
   getDeskManager,
+  getLaunchAtLoginStatus,
   getLocalRelayStatus,
   openMacPermissionSettings,
   readAppIconAsset,
   resolveAppBundleInfo,
   revealAppInFinder,
+  setLaunchAtLogin,
   startLocalRelay,
   stopLocalRelay,
 } from '../app/Support/desk-service'
@@ -50,7 +52,7 @@ function desktopGuard(request: Request) {
 
 route.get('/health', () => response.json({
   ok: true,
-  app: 'Remote Desk',
+  app: 'Near',
   version: pkg.version,
   environment: env.APP_ENV || 'development',
   hq: hqStatusFlags(),
@@ -75,11 +77,11 @@ route.post('/newsletter/subscribe', async (request: Request) => {
       signal: AbortSignal.timeout(10_000),
     })
     if (!res.ok) {
-      logEvent('Remote Desk newsletter subscribe rejected', { status: res.status })
+      logEvent('Near newsletter subscribe rejected', { status: res.status })
       return response.json({ success: false, error: 'Could not subscribe right now. Please try again.' }, 502)
     }
-    logEvent('Remote Desk newsletter subscriber added', { source: 'website' })
-    return response.json({ success: true, message: 'You are on the list for Remote Desk release updates.' })
+    logEvent('Near newsletter subscriber added', { source: 'website' })
+    return response.json({ success: true, message: 'You are on the list for Near release updates.' })
   }
   catch (error) {
     reportError(error, { route: '/api/newsletter/subscribe' })
@@ -122,10 +124,13 @@ function handleDeskQr(request: Request) {
   const params = new URLSearchParams()
   if (effectiveQrRelay) params.set('relay', effectiveQrRelay)
   if (snap.alias) params.set('name', snap.alias)
-  const url = `remotedesk://connect/${snap.deskId}?${params.toString()}`
+  const url = `near://connect/${snap.deskId}?${params.toString()}`
+  const baseWebUrl = (appConfig.url || 'https://near.stacksjs.com').replace(/\/+$/, '')
+  const universalUrl = `${baseWebUrl}/connect/${snap.deskId}?${params.toString()}`
   return response.json({
     success: true,
     url,
+    universalUrl,
     relayUrl: effectiveQrRelay,
     svg: renderSVG(url, { border: 1 }),
   })
@@ -365,6 +370,135 @@ route.post('/desk/display', async (request: Request) => {
     success: true,
     desk: getDeskManager().setDisplay(display),
   })
+})
+
+route.post('/desk/privacy-shield', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const payload = await readBody(request)
+  const patch: { enabled?: boolean, excludedApps?: string[] } = {}
+  if (typeof payload.enabled === 'boolean')
+    patch.enabled = payload.enabled
+  if (Array.isArray(payload.excludedApps))
+    patch.excludedApps = payload.excludedApps.map(v => String(v).trim()).filter(Boolean).slice(0, 64)
+  return response.json({
+    success: true,
+    desk: getDeskManager().setPrivacyShield(patch),
+  })
+})
+
+route.post('/desk/presence', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const payload = await readBody(request)
+  const deskIds = Array.isArray(payload.deskIds)
+    ? payload.deskIds.map(v => String(v).trim()).filter(Boolean).slice(0, 64)
+    : undefined
+  const online = await getDeskManager().queryPresence(deskIds)
+  return response.json({
+    success: true,
+    online,
+    desk: getDeskManager().snapshot(),
+  })
+})
+
+route.post('/desk/rooms/join', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const payload = await readBody(request)
+  const roomId = typeof payload.roomId === 'string' ? payload.roomId.trim() : ''
+  if (!roomId)
+    return response.json({ success: false, error: 'Missing roomId' }, 400)
+  if (payload.relayUrl !== undefined && payload.relayUrl !== '' && !isValidRelayUrl(payload.relayUrl))
+    return response.json({ success: false, error: 'Relay URL must be a valid ws:// or wss:// address' }, 400)
+  const role = payload.role === 'host' ? 'host' : 'viewer'
+  const result = await getDeskManager().joinRoom(roomId, {
+    role,
+    relayUrl: typeof payload.relayUrl === 'string' ? payload.relayUrl.trim() : undefined,
+  })
+  return response.json({
+    ...result,
+    desk: getDeskManager().snapshot(),
+  }, result.success ? 200 : 400)
+})
+
+route.post('/desk/rooms/leave', (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  return response.json({
+    success: true,
+    desk: getDeskManager().leaveRoom(),
+  })
+})
+
+route.post('/desk/rooms/swap', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const payload = await readBody(request)
+  const targetPeerId = typeof payload.targetPeerId === 'string' ? payload.targetPeerId.trim() : ''
+  if (!targetPeerId)
+    return response.json({ success: false, error: 'Missing targetPeerId' }, 400)
+  const ok = getDeskManager().swapControl(targetPeerId)
+  return response.json({ success: ok, desk: getDeskManager().snapshot() }, ok ? 200 : 400)
+})
+
+route.post('/desk/annotations', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const payload = await readBody(request)
+  const tool = payload.tool === 'laser' ? 'laser' : payload.tool === 'clear' ? 'clear' : 'pen'
+  if (tool === 'clear') {
+    getDeskManager().clearAnnotations()
+    return response.json({ success: true, desk: getDeskManager().snapshot() })
+  }
+  const rawPoints = Array.isArray(payload.points) ? payload.points : []
+  const points = rawPoints
+    .filter((p): p is { x: number, y: number } => Boolean(p && typeof p === 'object' && Number.isFinite(Number((p as any).x)) && Number.isFinite(Number((p as any).y))))
+    .slice(0, 256)
+    .map(p => ({ x: Math.max(0, Math.min(1, Number(p.x))), y: Math.max(0, Math.min(1, Number(p.y))) }))
+  const stroke = getDeskManager().sendAnnotation({
+    tool,
+    points,
+    color: typeof payload.color === 'string' ? payload.color.slice(0, 24) : undefined,
+    ttlMs: Number.isFinite(Number(payload.ttlMs)) ? Math.max(500, Math.min(60_000, Number(payload.ttlMs))) : undefined,
+  })
+  return response.json({ success: Boolean(stroke), stroke, desk: getDeskManager().snapshot() })
+})
+
+route.post('/desk/cursor', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const payload = await readBody(request)
+  const ok = getDeskManager().sendCursorPresence({
+    x: Number(payload.x ?? 0),
+    y: Number(payload.y ?? 0),
+    visible: payload.visible !== false,
+    color: typeof payload.color === 'string' ? payload.color.slice(0, 24) : undefined,
+  })
+  return response.json({ success: ok })
+})
+
+route.get('/desk/autostart', (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  return response.json({ success: true, ...getLaunchAtLoginStatus() })
+})
+
+route.post('/desk/autostart', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const payload = await readBody(request)
+  const result = setLaunchAtLogin(payload.enabled === true)
+  return response.json(result, result.success ? 200 : 400)
 })
 
 route.post('/desk/clipboard', async (request: Request) => {

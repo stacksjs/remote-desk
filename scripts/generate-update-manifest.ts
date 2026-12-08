@@ -16,7 +16,7 @@ export function generateUpdateManifestFile(options: GenerateUpdateManifestOption
     repository: options.repository,
     version: options.version,
     tag: options.tag || `v${options.version}`,
-    releaseNotes: options.releaseNotes || `Remote Desk ${options.version}`,
+    releaseNotes: options.releaseNotes || `Near ${options.version}`,
     artifacts: {
       darwin: options.darwinArtifact,
     },

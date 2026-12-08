@@ -51,7 +51,7 @@ const siteUrl = appUrl && !/^https?:\/\//.test(appUrl) ? `https://${appUrl}` : a
 
 const config: BlogConfig = {
   subdomain: 'blog',
-  title: `${env.APP_NAME || 'Remote Desk'} Blog`,
+  title: `${env.APP_NAME || 'Near'} Blog`,
   description: '',
   postsPerPage: 10,
   // `enableComments` and `enableSearch` are declared but not yet implemented
@@ -61,7 +61,7 @@ const config: BlogConfig = {
   enableRss: true,
   enableSitemap: true,
   enableSearch: true,
-  author: env.APP_NAME || 'Remote Desk',
+  author: env.APP_NAME || 'Near',
   ...(siteUrl && { url: siteUrl }),
   nav: [
     { text: 'Home', link: '/' },

@@ -5,7 +5,7 @@ import { withPairedMobileVersion } from '../app/Support/mobileRelease'
 import pkg from '../package.json'
 
 const envVars = typeof Bun !== 'undefined' ? Bun.env : process.env
-const mobileUrl = (envVars.MOBILE_URL || '').trim() || (env.APP_ENV === 'production' ? 'https://desk.localtunnel.dev' : 'http://localhost:3000')
+const mobileUrl = (envVars.MOBILE_URL || '').trim() || (env.APP_ENV === 'production' ? 'https://near.stacksjs.com' : 'http://localhost:3000')
 const origin = new URL(mobileUrl).origin
 
 const nativeScreens = {
@@ -15,8 +15,8 @@ const nativeScreens = {
 } as const
 
 const tabs = [
-  { id: '/', title: 'Remote Desk', symbol: 'desktopcomputer' },
-  { id: '/address-book', title: 'Address Book', symbol: 'book.closed' },
+  { id: '/', title: 'Near', symbol: 'desktopcomputer' },
+  { id: '/address-book', title: 'Macs', symbol: 'macbook.and.iphone' },
   { id: '/settings', title: 'Settings', symbol: 'gearshape' },
 ]
 
@@ -28,33 +28,37 @@ const crashReporting = {
 const remoteDeskMobile = {
   crashReporting,
   ios: {
-    appName: 'Remote Desk',
+    appName: 'Near',
     bundleId: envVars.IOS_BUNDLE_ID || 'com.stacksjs.remote-desk',
     version: pkg.version,
     buildNumber: envVars.IOS_BUILD_NUMBER || '1',
     deploymentTarget: '16.0',
     teamId: env.APPLE_TEAM_ID || '3JJRNQW6B7',
-    testFlightGroups: ['Team'],
+    testFlightGroups: ['Internal Testers'],
     crashReporting: { key: envVars.BUGHQ_IOS_KEY || undefined },
     renderer: 'native',
     nativeScreensDir: 'resources/native/mobile',
     nativeScreens,
     tabs,
     url: mobileUrl,
-    associatedDomains: ['applinks:desk.localtunnel.dev'],
+    associatedDomains: [
+      'applinks:near.stacksjs.com',
+      'applinks:getnear.org',
+      'applinks:desk.localtunnel.dev',
+    ],
     appearance: 'system',
     darkMode: true,
-    backgroundColor: '#f4f6f7',
-    backgroundColorDark: '#0b1016',
-    tintColor: '#0f766e',
+    backgroundColor: '#f5f5f2',
+    backgroundColorDark: '#0b0e11',
+    tintColor: '#0d9488',
     appIcon: 'resources/assets/images/app-icon.png',
     splash: {
-      accent: '#0f766e',
+      accent: '#0d9488',
       size: 96,
       shape: 'rounded',
     },
     orientations: ['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right'],
-    urlSchemes: ['remotedesk'],
+    urlSchemes: ['near', 'remotedesk'],
     privacy: {
       tracking: false,
       collectedDataTypes: [],
@@ -66,28 +70,30 @@ const remoteDeskMobile = {
       ],
     },
     usageDescriptions: {
-      NSCameraUsageDescription: 'Remote Desk uses the camera to scan a pairing QR code shown on your Mac.',
-      NSLocalNetworkUsageDescription: 'Remote Desk connects directly to Macs on your local network for low-latency screen streaming.',
+      NSCameraUsageDescription: 'Near uses the camera to scan a pairing QR code shown on your Mac.',
+      NSLocalNetworkUsageDescription: 'Near connects directly to Macs on your local network for low-latency screen streaming.',
+      NSFaceIDUsageDescription: 'Near uses Face ID to unlock saved unattended access PINs for your Macs.',
     },
     appShortcuts: [
       {
         id: 'connect',
-        title: 'Connect to Computer',
+        title: 'Connect to Mac',
         symbol: 'desktopcomputer',
-        url: 'remotedesk:///',
-        phrases: ['Connect to my computer in {app}'],
+        url: 'near:///',
+        phrases: ['Connect to my Mac in {app}', 'Open {app}'],
       },
       {
         id: 'address-book',
-        title: 'Open Address Book',
-        symbol: 'book.closed',
-        url: 'remotedesk:///address-book',
-        phrases: ['Open saved computers in {app}'],
+        title: 'Open Saved Macs',
+        symbol: 'macbook.and.iphone',
+        url: 'near:///address-book',
+        phrases: ['Open saved Macs in {app}'],
       },
     ],
     capabilities: {
       haptics: true,
       secureStorage: true,
+      biometric: true,
       clipboard: true,
       deepLinks: true,
       keepAwake: true,
@@ -97,7 +103,7 @@ const remoteDeskMobile = {
     },
   },
   android: {
-    appName: 'Remote Desk',
+    appName: 'Near',
     packageName: envVars.ANDROID_PACKAGE_NAME || 'com.stacksjs.remotedesk',
     version: pkg.version,
     versionCode: 1,
@@ -109,23 +115,28 @@ const remoteDeskMobile = {
     nativeScreens,
     tabs,
     url: mobileUrl,
-    trustedOrigins: [...new Set(['https://desk.localtunnel.dev', origin])],
-    appLinks: [{ host: 'desk.localtunnel.dev', paths: [{ pattern: '/connect' }, { pattern: '/pair' }] }],
+    trustedOrigins: [...new Set(['https://near.stacksjs.com', 'https://getnear.org', 'https://desk.localtunnel.dev', origin])],
+    appLinks: [
+      { host: 'near.stacksjs.com', paths: [{ pattern: '/connect' }, { pattern: '/pair' }, { pattern: '/join' }] },
+      { host: 'getnear.org', paths: [{ pattern: '/connect' }, { pattern: '/pair' }, { pattern: '/join' }] },
+      { host: 'desk.localtunnel.dev', paths: [{ pattern: '/connect' }, { pattern: '/pair' }, { pattern: '/join' }] },
+    ],
     appearance: 'system',
     darkMode: true,
-    backgroundColor: '#f4f6f7',
-    backgroundColorDark: '#0b1016',
+    backgroundColor: '#f5f5f2',
+    backgroundColorDark: '#0b0e11',
     appIcon: 'resources/assets/images/app-icon.png',
     splash: {
-      accent: '#0f766e',
+      accent: '#0d9488',
       size: 96,
       shape: 'rounded',
     },
-    urlSchemes: ['remotedesk'],
-    privacyPolicyUrl: 'https://desk.localtunnel.dev/privacy',
+    urlSchemes: ['near', 'remotedesk'],
+    privacyPolicyUrl: 'https://near.stacksjs.com/privacy',
     capabilities: {
       haptics: true,
       secureStorage: true,
+      biometric: true,
       clipboard: true,
       deepLinks: true,
       keepAwake: true,

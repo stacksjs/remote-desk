@@ -1,7 +1,8 @@
 import type { DesktopConfig } from '@stacksjs/types'
 
 /**
- * Desktop configuration for Remote Desk.
+ * Desktop configuration for Near (keeps `com.stacksjs.remote-desk` bundle ID
+ * for seamless macOS updater and keychain continuity).
  *
  * - `webview`: Craft desktop window hosting the full STX app at `/app` with a
  *   tight, zero-waste 1060x660 default window and hidden macOS titlebar.
@@ -10,20 +11,20 @@ import type { DesktopConfig } from '@stacksjs/types'
  */
 export default {
   macos: {
-    appName: 'Remote Desk',
+    appName: 'Near',
     bundleId: 'com.stacksjs.remote-desk',
     agent: true,
     nativeScreens: ['Main'],
-    urlSchemes: ['remotedesk'],
+    urlSchemes: ['near', 'remotedesk'],
     window: { width: 1060, height: 660, minWidth: 740, minHeight: 540 },
   },
   webview: {
-    appName: 'Remote Desk',
+    appName: 'Near',
     appId: 'com.stacksjs.remote-desk',
-    description: 'Self-hosted remote desktop for macOS built with Stacks, STX, Craft, and ts-remote-desk.',
-    urlSchemes: ['remotedesk'],
+    description: 'Near — calm, native screen sharing, pair collaboration, and personal Mac control for macOS.',
+    urlSchemes: ['near', 'remotedesk'],
     window: {
-      title: 'Remote Desk',
+      title: 'Near',
       width: 1060,
       height: 660,
       titlebarHidden: true,

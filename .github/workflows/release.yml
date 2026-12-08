@@ -31,7 +31,7 @@ concurrency:
 env:
   APP_ENV: production
   NODE_ENV: production
-  MOBILE_URL: https://desk.localtunnel.dev
+  MOBILE_URL: https://near.stacksjs.com
 
 jobs:
   meta:
@@ -153,8 +153,8 @@ jobs:
             arm64|aarch64) arch="arm64" ;;
             x86_64) arch="x64" ;;
           esac
-          zip_out="release-macos/Remote-Desk-${VERSION}-darwin-${arch}.zip"
-          dmg_out="release-macos/Remote-Desk-${VERSION}-darwin-${arch}.dmg"
+          zip_out="release-macos/Near-${VERSION}-darwin-${arch}.zip"
+          dmg_out="release-macos/Near-${VERSION}-darwin-${arch}.dmg"
           sign_id="${SIGN_ID:-${APPLE_SIGNING_IDENTITY:-}}"
 
           ditto -c -k --keepParent "$app_path" "$zip_out"
@@ -178,7 +178,7 @@ jobs:
           cp -R "$app_path" "$staging/"
           ln -s /Applications "$staging/Applications"
           dmg_mb=$(du -sm "$staging" | awk '{print $1 + 64}')
-          hdiutil create -volname "Remote Desk ${VERSION}" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"
+          hdiutil create -volname "Near ${VERSION}" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"
           if [ -n "$sign_id" ]; then
             codesign --force --timestamp --sign "$sign_id" "$dmg_out"
           fi
@@ -253,7 +253,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/craft-src"
           git -C "$RUNNER_TEMP/craft-src" init -q
           git -C "$RUNNER_TEMP/craft-src" remote add origin https://github.com/craft-native/craft.git
-          git -C "$RUNNER_TEMP/craft-src" fetch --depth 1 origin 7c1cf29659b66ac1f7442641658c5d26ca8b5882
+          git -C "$RUNNER_TEMP/craft-src" fetch --depth 1 origin 370462c128b3b3e52cd24786e09f39203b117d0f
           git -C "$RUNNER_TEMP/craft-src" checkout -q FETCH_HEAD
 
       - name: Generate and compile iOS project
@@ -355,7 +355,7 @@ jobs:
           release-app-store-validate-only: 'false'
           release-app-store-testflight-group: Internal Testers
           release-app-store-testers: ${{ secrets.TESTFLIGHT_INTERNAL_TESTERS || vars.TESTFLIGHT_INTERNAL_TESTERS || '' }}
-          release-app-store-whats-new: 'Remote Desk ${{ needs.meta.outputs.version }} (build ${{ needs.meta.outputs.build_number }})'
+          release-app-store-whats-new: 'Near ${{ needs.meta.outputs.version }} (build ${{ needs.meta.outputs.build_number }})'
           release-app-store-api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           release-app-store-issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           release-app-store-private-key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
@@ -426,7 +426,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/craft-src"
           git -C "$RUNNER_TEMP/craft-src" init -q
           git -C "$RUNNER_TEMP/craft-src" remote add origin https://github.com/craft-native/craft.git
-          git -C "$RUNNER_TEMP/craft-src" fetch --depth 1 origin 7c1cf29659b66ac1f7442641658c5d26ca8b5882
+          git -C "$RUNNER_TEMP/craft-src" fetch --depth 1 origin 370462c128b3b3e52cd24786e09f39203b117d0f
           git -C "$RUNNER_TEMP/craft-src" checkout -q FETCH_HEAD
 
       - name: Build signed Android APK and AAB
@@ -505,7 +505,7 @@ jobs:
           install: 'false'
           release: 'true'
           release-tag: ${{ needs.meta.outputs.tag }}
-          release-name: Remote Desk ${{ needs.meta.outputs.tag }}
+          release-name: Near ${{ needs.meta.outputs.tag }}
           release-changelog: auto
           release-checksums: sha256
           release-files: |

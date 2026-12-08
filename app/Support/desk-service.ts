@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import process from 'node:process'
@@ -16,6 +16,7 @@ function resolveDataDir(): string {
 
 export interface PendingDeepLink {
   id: string
+  room?: string
   pin?: string
   relay?: string
   receivedAt: number
@@ -57,11 +58,25 @@ export function parseDesktopDeepLink(rawUrl: string): PendingDeepLink | null {
   try {
     const parsed = new URL(trimmed)
     const scheme = parsed.protocol.replace(/:$/, '').toLowerCase()
-    if (scheme !== 'remotedesk' && scheme !== 'https' && scheme !== 'http')
+    if (scheme !== 'near' && scheme !== 'remotedesk' && scheme !== 'https' && scheme !== 'http')
       return null
 
     const pathSegments = parsed.pathname.split('/').filter(Boolean)
-    const hostSegment = scheme === 'remotedesk' ? parsed.hostname : ''
+    const hostSegment = (scheme === 'near' || scheme === 'remotedesk') ? parsed.hostname : ''
+    const rawRelay = (parsed.searchParams.get('relay') || parsed.searchParams.get('relayUrl') || '').trim()
+    const relay = rawRelay && isValidRelayUrl(rawRelay) ? rawRelay : undefined
+
+    // Support near://join/<room> and https://near.stacksjs.com/join/<room> (or getnear.org/join/<room>)
+    if (hostSegment === 'join' || pathSegments[0] === 'join') {
+      const roomCandidate = hostSegment === 'join'
+        ? (pathSegments[0] || parsed.searchParams.get('room') || '')
+        : (pathSegments[1] || parsed.searchParams.get('room') || '')
+      const cleanRoom = roomCandidate.trim().toLowerCase().replace(/[^a-z0-9-]/g, '')
+      if (cleanRoom.length >= 2 && cleanRoom.length <= 48) {
+        return { id: '', room: cleanRoom, relay, receivedAt: Date.now() }
+      }
+    }
+
     let candidateId = parsed.searchParams.get('id') || parsed.searchParams.get('deskId') || ''
     if (!candidateId && pathSegments.length > 0) {
       const last = pathSegments[pathSegments.length - 1]
@@ -75,8 +90,6 @@ export function parseDesktopDeepLink(rawUrl: string): PendingDeepLink | null {
     if (!isValidDeskId(id))
       return null
 
-    const rawRelay = (parsed.searchParams.get('relay') || parsed.searchParams.get('relayUrl') || '').trim()
-    const relay = rawRelay && isValidRelayUrl(rawRelay) ? rawRelay : undefined
     const rawPin = (parsed.searchParams.get('pin') || '').trim()
     const pin = rawPin && rawPin.length <= 64 ? rawPin : undefined
 
@@ -294,6 +307,16 @@ export function createDeskEventStream(request: Request): Response {
             session: ev.snapshot.session,
           })
         }
+        else if (ev.type === 'rtc-signal') {
+          send('rtc-signal', ev.signal)
+        }
+        else if (ev.type === 'control-swap') {
+          send('control-swap', {
+            targetPeerId: ev.targetPeerId,
+            sessionId: ev.sessionId,
+            roomId: ev.roomId,
+          })
+        }
         else {
           send('snapshot', {
             desk: ev.snapshot,
@@ -343,7 +366,7 @@ export interface AppBundleInfo {
 }
 
 const DESK_BUNDLE_ID = 'com.stacksjs.remote-desk'
-const DESK_APP_NAME = 'Remote Desk'
+const DESK_APP_NAME = 'Near'
 
 function findEnclosingAppBundle(candidatePath: string): string | null {
   let dir = path.resolve(candidatePath)
@@ -383,8 +406,11 @@ export function resolveAppBundleInfo(): AppBundleInfo {
 
   const candidates = [
     (process.env.REMOTE_DESK_APP_PATH || '').trim(),
+    '/Applications/Near.app',
+    path.join(os.homedir(), 'Applications', 'Near.app'),
     '/Applications/Remote Desk.app',
     path.join(os.homedir(), 'Applications', 'Remote Desk.app'),
+    path.resolve(process.cwd(), 'storage/framework/desktop/webview/darwin-arm64/Near.app'),
     path.resolve(process.cwd(), 'storage/framework/desktop/webview/darwin-arm64/Remote Desk.app'),
   ].filter(Boolean)
 
@@ -402,10 +428,68 @@ export function resolveAppBundleInfo(): AppBundleInfo {
 
   return {
     supported: true,
-    appPath: '/Applications/Remote Desk.app',
+    appPath: '/Applications/Near.app',
     appExists: false,
     appName: DESK_APP_NAME,
     bundleId: DESK_BUNDLE_ID,
+  }
+}
+
+function launchAgentPath(): string {
+  return path.join(os.homedir(), 'Library/LaunchAgents', `${DESK_BUNDLE_ID}.plist`)
+}
+
+export function getLaunchAtLoginStatus(): { supported: boolean, enabled: boolean, appPath: string | null } {
+  const info = resolveAppBundleInfo()
+  if (!info.supported)
+    return { supported: false, enabled: false, appPath: null }
+  return {
+    supported: true,
+    enabled: existsSync(launchAgentPath()),
+    appPath: info.appPath,
+  }
+}
+
+export function setLaunchAtLogin(enabled: boolean): { success: boolean, enabled: boolean, error?: string } {
+  if (process.platform !== 'darwin')
+    return { success: false, enabled: false, error: 'Launch at Login is only available on macOS.' }
+  const plistPath = launchAgentPath()
+  if (!enabled) {
+    try {
+      if (existsSync(plistPath))
+        unlinkSync(plistPath)
+      return { success: true, enabled: false }
+    }
+    catch (error) {
+      return { success: false, enabled: existsSync(plistPath), error: error instanceof Error ? error.message : 'Could not disable Launch at Login' }
+    }
+  }
+  const info = resolveAppBundleInfo()
+  const targetApp = info.appPath || '/Applications/Near.app'
+  const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${DESK_BUNDLE_ID}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/open</string>
+    <string>-a</string>
+    <string>${targetApp}</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+</dict>
+</plist>
+`
+  try {
+    mkdirSync(path.dirname(plistPath), { recursive: true })
+    writeFileSync(plistPath, plist, 'utf8')
+    return { success: true, enabled: true }
+  }
+  catch (error) {
+    return { success: false, enabled: false, error: error instanceof Error ? error.message : 'Could not enable Launch at Login' }
   }
 }
 
@@ -429,7 +513,7 @@ export function revealAppInFinder(): { success: boolean, appPath: string | null,
   if (!info.supported)
     return { success: false, appPath: null, error: 'Finder reveal is only available on macOS.' }
   if (!info.appPath || !info.appExists)
-    return { success: false, appPath: info.appPath, error: 'Remote Desk.app is not installed in /Applications yet.' }
+    return { success: false, appPath: info.appPath, error: 'Near.app is not installed in /Applications yet.' }
   const res = Bun.spawnSync(['open', '-R', info.appPath], { stdout: 'ignore', stderr: 'ignore' })
   return res.exitCode === 0
     ? { success: true, appPath: info.appPath }

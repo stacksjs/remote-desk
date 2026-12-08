@@ -3,14 +3,14 @@ import { env } from '@stacksjs/env'
 
 export default {
   from: {
-    name: env.MAIL_FROM_NAME || 'Remote Desk',
-    address: env.MAIL_FROM_ADDRESS || 'hello@desk.localtunnel.dev',
+    name: env.MAIL_FROM_NAME || 'Near',
+    address: env.MAIL_FROM_ADDRESS || 'hello@near.stacksjs.com',
   },
 
-  domain: env.MAIL_DOMAIN || env.APP_DOMAIN || 'desk.localtunnel.dev',
+  domain: env.MAIL_DOMAIN || env.APP_DOMAIN || 'near.stacksjs.com',
   mailboxes: [],
   forwards: {},
-  url: env.APP_URL || 'https://desk.localtunnel.dev',
+  url: env.APP_URL || 'https://near.stacksjs.com',
   charset: 'UTF-8',
 
   server: {

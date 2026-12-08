@@ -74,8 +74,8 @@ await withAndroidReleaseSigning(root, async (signingEnv) => {
     throw new Error('The generated Android identity differs from the release identity')
 
   const manifest = await Bun.file(join(android, 'app/src/main/AndroidManifest.xml')).text()
-  if (!generated.appLinks?.some((link: { host?: string }) => link.host === 'desk.localtunnel.dev') || !manifest.includes('android:autoVerify="true"') || !manifest.includes('android:host="desk.localtunnel.dev"'))
-    throw new Error('Generated Android manifest is missing verified App Links for desk.localtunnel.dev')
+  if (!generated.appLinks?.some((link: { host?: string }) => link.host === 'near.stacksjs.com') || !manifest.includes('android:autoVerify="true"') || !manifest.includes('android:host="near.stacksjs.com"'))
+    throw new Error('Generated Android manifest is missing verified App Links for near.stacksjs.com')
 
   await run(['./gradlew', 'assembleRelease', '--no-daemon', '--no-configuration-cache'], android)
   const apk = join(android, 'app/build/outputs/apk/release/app-release.apk')

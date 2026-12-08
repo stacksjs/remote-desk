@@ -9,12 +9,12 @@ import { env } from '@stacksjs/env'
  * you have any questions, feel free to reach out via Discord or GitHub Discussions.
  */
 export default {
-  name: env.APP_NAME ?? 'Remote Desk',
+  name: env.APP_NAME ?? 'Near',
   // Shown on the starter page, the coming-soon page, and any page that sets
   // no description of its own.
-  description: 'Self-hosted remote desktop for macOS, iOS, and Android. Built with Stacks, STX, Craft, and ts-remote-desk.',
+  description: 'Near — calm, native screen sharing, pair collaboration, and personal Mac control for macOS, iOS, and Android. Self-hostable, open, and free.',
   env: env.APP_ENV ?? 'local',
-  url: env.APP_URL ?? 'https://desk.localtunnel.dev',
+  url: env.APP_URL ?? 'https://near.stacksjs.com',
   redirectUrls: [],
   debug: env.DEBUG ?? false,
   key: env.APP_KEY,

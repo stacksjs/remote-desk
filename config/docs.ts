@@ -21,10 +21,10 @@ const config: BunPressOptions = {
   nav: [],
 
   markdown: {
-    title: `${env.APP_NAME || 'Remote Desk'} Documentation`,
+    title: `${env.APP_NAME || 'Near'} Documentation`,
     meta: {
       description: '',
-      author: env.APP_NAME || 'Remote Desk',
+      author: env.APP_NAME || 'Near',
     },
     syntaxHighlightTheme: 'github-dark',
     toc: {

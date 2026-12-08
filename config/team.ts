@@ -1,6 +1,6 @@
 import type { Team } from '@stacksjs/types'
 
 export default {
-  name: 'Remote Desk',
+  name: 'Near',
   members: {},
 } satisfies Team
