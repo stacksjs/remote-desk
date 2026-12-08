@@ -1,12 +1,12 @@
 /**
- * Pure JavaScriptCore/V8 Remote Desk client for native iOS & Android STX screens.
+ * Pure JavaScriptCore/V8 Near client for native iOS & Android STX screens.
  *
- * Speaks the ts-remote-desk / localtunnels WebSocket relay protocol with zero
- * Node.js built-ins so it bundles cleanly into Craft native mobile apps.
+ * Speaks the ts-remote-desk / Near WebSocket relay protocol with zero Node.js
+ * built-ins so it bundles cleanly into Craft native mobile apps.
  */
 
 export type MobileDeskQuality = 'low' | 'balanced' | 'high' | 'lossless'
-export type MobileDeskState = 'idle' | 'connecting' | 'awaiting-approval' | 'connected' | 'view-only' | 'error'
+export type MobileDeskState = 'idle' | 'connecting' | 'awaiting-approval' | 'connected' | 'view-only' | 'reconnecting' | 'error'
 
 export interface MobileDeskModifiers {
   meta?: boolean
@@ -15,15 +15,25 @@ export interface MobileDeskModifiers {
   shift?: boolean
 }
 
+export interface MobileDisplayInfo {
+  index: number
+  id?: number
+  width: number
+  height: number
+  isMain?: boolean
+}
+
 export interface SavedDesk {
   id: string
   alias: string
   relayUrl: string
   os?: string
+  online?: boolean
 }
 
 export interface ParsedInviteUrl {
   id: string
+  room?: string
   relayUrl?: string
   alias?: string
   isCustomRelay: boolean
@@ -43,9 +53,12 @@ export interface MobileDeskSession {
   frameHeight: number
   frameSeq: number
   latencyMs: number | null
+  displays: MobileDisplayInfo[]
+  activeDisplay: number
   cursorX: number
   cursorY: number
   fastCursor: boolean
+  reconnectAttempt: number
   lastAction: string
   error: string | null
 }
@@ -54,13 +67,25 @@ const DESKS_KEY = 'remotedesk.mobile.desks'
 const RELAY_KEY = 'remotedesk.mobile.relay'
 const QUALITY_KEY = 'remotedesk.mobile.quality'
 const VIEW_ONLY_KEY = 'remotedesk.mobile.viewOnly'
+const FACE_ID_KEY = 'near.mobile.faceIdLock'
 const PENDING_TARGET_KEY = 'remotedesk.mobile.pendingTarget'
 const PEER_ID_KEY = 'remotedesk.mobile.peerId'
-export const DEFAULT_RELAY = 'wss://relay.desk.localtunnel.dev/desk/ws'
+const PIN_KEY_PREFIX = 'near.pin.'
+
+export const DEFAULT_RELAY = 'wss://relay.near.stacksjs.com/desk/ws'
+export const LEGACY_RELAY = 'wss://relay.desk.localtunnel.dev/desk/ws'
 
 const CONNECT_HANDSHAKE_TIMEOUT_MS = 15_000
 const APPROVAL_TIMEOUT_MS = 60_000
-const UNIVERSAL_LINK_HOSTS = new Set(['desk.localtunnel.dev', 'remotedesk.app', 'www.remotedesk.app'])
+const MAX_AUTO_RECONNECTS = 4
+const UNIVERSAL_LINK_HOSTS = new Set([
+  'near.stacksjs.com',
+  'getnear.org',
+  'www.getnear.org',
+  'desk.localtunnel.dev',
+  'remotedesk.app',
+  'www.remotedesk.app',
+])
 
 interface CraftRuntime {
   platform?: string
@@ -71,6 +96,22 @@ interface CraftRuntime {
   clipboard?: {
     write?: (text: string) => Promise<unknown>
     read?: () => Promise<string>
+  }
+  secureStorage?: {
+    get?: (key: string) => Promise<string | null>
+    set?: (key: string, value: string) => Promise<unknown>
+    delete?: (key: string) => Promise<unknown>
+    remove?: (key: string) => Promise<unknown>
+  }
+  biometric?: {
+    authenticate?: (opts?: { reason?: string }) => Promise<boolean | { authenticated?: boolean, success?: boolean }>
+    isAvailable?: () => Promise<boolean | { available?: boolean }>
+  }
+  dialog?: {
+    confirm?: (opts: { title?: string, message: string, confirmLabel?: string, cancelLabel?: string, destructive?: boolean }) => Promise<boolean | { confirmed?: boolean }>
+  }
+  share?: {
+    share?: (opts: { title?: string, text?: string, url?: string }) => Promise<unknown>
   }
   setKeepAwake?: (enabled: boolean) => Promise<unknown>
   deepLinks?: {
@@ -103,6 +144,146 @@ function writeNativeClipboardSafe(text: string): void {
     void getCraft()?.clipboard?.write?.(text)?.catch?.(() => {})
   }
   catch {}
+}
+
+export async function readNativeClipboard(): Promise<string> {
+  try {
+    const val = await getCraft()?.clipboard?.read?.()
+    return typeof val === 'string' ? val : ''
+  }
+  catch {
+    return ''
+  }
+}
+
+export async function confirmNativeAction(opts: {
+  title: string
+  message: string
+  confirmLabel?: string
+  destructive?: boolean
+}): Promise<boolean> {
+  try {
+    const dialog = getCraft()?.dialog
+    if (!dialog?.confirm)
+      return true
+    const res = await dialog.confirm({
+      title: opts.title,
+      message: opts.message,
+      confirmLabel: opts.confirmLabel || 'Confirm',
+      cancelLabel: 'Cancel',
+      destructive: opts.destructive,
+    })
+    if (typeof res === 'boolean')
+      return res
+    return Boolean(res?.confirmed)
+  }
+  catch {
+    return true
+  }
+}
+
+export async function shareInviteLink(id: string, alias?: string, relayUrl?: string): Promise<boolean> {
+  const clean = normalizeDeskId(id)
+  if (!isValidDeskId(clean))
+    return false
+  const params = new URLSearchParams()
+  if (relayUrl && relayUrl !== DEFAULT_RELAY)
+    params.set('relay', relayUrl)
+  if (alias)
+    params.set('name', alias)
+  const qs = params.toString()
+  const url = `https://near.stacksjs.com/connect/${clean}${qs ? `?${qs}` : ''}`
+  try {
+    const share = getCraft()?.share
+    if (share?.share) {
+      await share.share({
+        title: alias ? `Connect to ${alias} in Near` : 'Connect in Near',
+        text: `Near ID: ${formatDeskId(clean)}`,
+        url,
+      })
+      return true
+    }
+    writeNativeClipboardSafe(url)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+export function readFaceIdEnabled(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(FACE_ID_KEY) === 'true'
+  }
+  catch {
+    return false
+  }
+}
+
+export function writeFaceIdEnabled(enabled: boolean): boolean {
+  try {
+    globalThis.localStorage?.setItem(FACE_ID_KEY, enabled ? 'true' : 'false')
+  }
+  catch {}
+  notifySettingsChanged()
+  return enabled
+}
+
+export async function authenticateWithBiometrics(reason = 'Unlock saved Near PIN'): Promise<boolean> {
+  if (!readFaceIdEnabled())
+    return true
+  try {
+    const bio = getCraft()?.biometric
+    if (!bio?.authenticate)
+      return true
+    const res = await bio.authenticate({ reason })
+    if (typeof res === 'boolean')
+      return res
+    return Boolean(res?.authenticated ?? res?.success)
+  }
+  catch {
+    return false
+  }
+}
+
+export async function saveDeskPin(deskId: string, pin: string): Promise<boolean> {
+  const clean = normalizeDeskId(deskId)
+  if (!isValidDeskId(clean))
+    return false
+  const key = `${PIN_KEY_PREFIX}${clean}`
+  const trimmed = pin.trim()
+  try {
+    const ss = getCraft()?.secureStorage
+    if (!ss)
+      return false
+    if (!trimmed) {
+      if (ss.delete) await ss.delete(key)
+      else if (ss.remove) await ss.remove(key)
+      return true
+    }
+    if (ss.set) {
+      await ss.set(key, trimmed)
+      return true
+    }
+  }
+  catch {}
+  return false
+}
+
+export async function readDeskPin(deskId: string): Promise<string | null> {
+  const clean = normalizeDeskId(deskId)
+  if (!isValidDeskId(clean))
+    return null
+  try {
+    const ss = getCraft()?.secureStorage
+    if (!ss?.get)
+      return null
+    const val = await ss.get(`${PIN_KEY_PREFIX}${clean}`)
+    return typeof val === 'string' && val.length > 0 ? val : null
+  }
+  catch {
+    return null
+  }
 }
 
 function randomDigit(min: number, maxExclusive: number): number {
@@ -188,9 +369,10 @@ export function isValidMobileRelayUrl(raw: string): boolean {
 }
 
 /**
- * Parses both custom-scheme invites (`remotedesk://connect/123456789?relay=...`)
- * and Universal / Android App Links (`https://desk.localtunnel.dev/connect/123456789?relay=...`
- * or `/pair/...`). Invalid relay URLs are ignored rather than accepted.
+ * Parses custom-scheme invites (`near://connect/123456789`, `remotedesk://connect/123456789`)
+ * and Universal / Android App Links (`https://near.stacksjs.com/connect/...`,
+ * `https://getnear.org/connect/...`, `https://desk.localtunnel.dev/pair?...`).
+ * Invalid relay URLs are ignored rather than accepted.
  */
 export function parseInviteUrl(rawUrl: string): ParsedInviteUrl | null {
   if (!rawUrl || typeof rawUrl !== 'string')
@@ -205,7 +387,7 @@ export function parseInviteUrl(rawUrl: string): ParsedInviteUrl | null {
   }
 
   let rawId = ''
-  if (parsed.protocol === 'remotedesk:') {
+  if (parsed.protocol === 'near:' || parsed.protocol === 'remotedesk:') {
     const pathPart = parsed.pathname.replace(/^\/+/, '')
     rawId = pathPart || parsed.searchParams.get('id') || (isValidDeskId(parsed.hostname) ? parsed.hostname : '')
   }
@@ -228,7 +410,7 @@ export function parseInviteUrl(rawUrl: string): ParsedInviteUrl | null {
   const relayUrl = rawRelay && isValidMobileRelayUrl(rawRelay) ? rawRelay : undefined
   const alias = parsed.searchParams.get('name')?.trim().slice(0, 64) || undefined
   const defaultRelay = readDefaultRelay()
-  const isCustomRelay = Boolean(relayUrl && relayUrl !== defaultRelay && relayUrl !== DEFAULT_RELAY)
+  const isCustomRelay = Boolean(relayUrl && relayUrl !== defaultRelay && relayUrl !== DEFAULT_RELAY && relayUrl !== LEGACY_RELAY)
 
   return { id, relayUrl, alias, isCustomRelay }
 }
@@ -369,6 +551,7 @@ export function writeSavedDesks(desks: SavedDesk[]): SavedDesk[] {
       alias: (d.alias || '').trim() || formatDeskId(id),
       relayUrl: isValidMobileRelayUrl(relayCandidate) ? relayCandidate : readDefaultRelay(),
       os: d.os || 'macOS',
+      online: typeof d.online === 'boolean' ? d.online : undefined,
     })
   }
   try {
@@ -386,7 +569,61 @@ export function upsertSavedDesk(entry: SavedDesk): SavedDesk[] {
 
 export function removeSavedDesk(id: string): SavedDesk[] {
   const normalized = normalizeDeskId(id)
+  void saveDeskPin(normalized, '')
   return writeSavedDesks(readSavedDesks().filter(d => d.id !== normalized))
+}
+
+export function querySavedDesksPresence(desks?: SavedDesk[]): Promise<Record<string, boolean>> {
+  const list = desks ?? readSavedDesks()
+  const ids = list.map(d => normalizeDeskId(d.id)).filter(isValidDeskId).slice(0, 64)
+  if (ids.length === 0)
+    return Promise.resolve({})
+  const relayUrl = readDefaultRelay()
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (map: Record<string, boolean>, ws?: WebSocket) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try { ws?.close() }
+      catch {}
+      resolve(map)
+    }
+    const timer = setTimeout(() => finish({}), 3500)
+    try {
+      const ws = new WebSocket(relayUrl)
+      ws.onopen = () => {
+        try {
+          ws.send(JSON.stringify({ type: 'presence-query', deskIds: ids }))
+        }
+        catch {
+          finish({}, ws)
+        }
+      }
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(String(event.data || '{}'))
+          if (msg.type === 'presence-status' && msg.online && typeof msg.online === 'object') {
+            const out: Record<string, boolean> = {}
+            for (const id of ids) {
+              out[id] = Boolean(msg.online[id]?.online)
+            }
+            const updated = readSavedDesks().map(d => ({
+              ...d,
+              online: out[d.id] ?? d.online,
+            }))
+            writeSavedDesks(updated)
+            finish(out, ws)
+          }
+        }
+        catch {}
+      }
+      ws.onerror = () => finish({}, ws)
+    }
+    catch {
+      finish({})
+    }
+  })
 }
 
 export function triggerHaptic(kind: 'selection' | 'light' | 'medium' = 'selection'): void {
@@ -414,9 +651,12 @@ function emptySession(): MobileDeskSession {
     frameHeight: 0,
     frameSeq: 0,
     latencyMs: null,
+    displays: [],
+    activeDisplay: 1,
     cursorX: 0.5,
     cursorY: 0.5,
     fastCursor: false,
+    reconnectAttempt: 0,
     lastAction: '',
     error: null,
   }
@@ -426,12 +666,14 @@ export class MobileDeskClient {
   private ws: WebSocket | null = null
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null
   private connectTimer: ReturnType<typeof setTimeout> | null = null
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private activeRequestId: string | null = null
+  private lastConnectInput: { targetDeskId: string, relayUrl?: string, pin?: string, viewOnly?: boolean } | null = null
   private session: MobileDeskSession = emptySession()
   private listeners = new Set<(snap: MobileDeskSession) => void>()
 
   snapshot(): MobileDeskSession {
-    return { ...this.session }
+    return { ...this.session, displays: [...this.session.displays] }
   }
 
   subscribe(listener: (snap: MobileDeskSession) => void): () => void {
@@ -475,6 +717,13 @@ export class MobileDeskClient {
     }
   }
 
+  private stopReconnectTimer(): void {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+  }
+
   private startConnectTimeout(ws: WebSocket, ms: number, message: string): void {
     this.stopConnectTimeout()
     this.connectTimer = setTimeout(() => {
@@ -508,10 +757,29 @@ export class MobileDeskClient {
     }
   }
 
+  private scheduleAutoReconnect(): boolean {
+    if (!this.lastConnectInput || this.session.reconnectAttempt >= MAX_AUTO_RECONNECTS)
+      return false
+    const attempt = this.session.reconnectAttempt + 1
+    const delayMs = Math.min(8000, 1000 * 2 ** (attempt - 1))
+    this.session.state = 'reconnecting'
+    this.session.reconnectAttempt = attempt
+    this.session.lastAction = `Reconnecting (${attempt}/${MAX_AUTO_RECONNECTS})…`
+    this.emit()
+    this.stopReconnectTimer()
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null
+      if (this.session.state !== 'reconnecting' || !this.lastConnectInput)
+        return
+      this.openConnection(this.lastConnectInput, attempt)
+    }, delayMs)
+    return true
+  }
+
   connect(input: { targetDeskId: string, relayUrl?: string, pin?: string, viewOnly?: boolean }): MobileDeskSession {
     const id = normalizeDeskId(input.targetDeskId)
     if (!isValidDeskId(id)) {
-      this.session = { ...emptySession(), state: 'error', error: 'Enter a valid 9-digit Desk ID' }
+      this.session = { ...emptySession(), state: 'error', error: 'Enter a valid 9-digit Near ID' }
       this.emit()
       return this.snapshot()
     }
@@ -524,6 +792,14 @@ export class MobileDeskClient {
     }
 
     this.disconnect(false)
+    this.lastConnectInput = { ...input, targetDeskId: id, relayUrl }
+    this.openConnection(this.lastConnectInput, 0)
+    return this.snapshot()
+  }
+
+  private openConnection(input: { targetDeskId: string, relayUrl?: string, pin?: string, viewOnly?: boolean }, reconnectAttempt: number): void {
+    const id = normalizeDeskId(input.targetDeskId)
+    const relayUrl = (input.relayUrl || readDefaultRelay()).trim()
     const requestId = makeRequestId()
     const requestedPermissions = {
       control: !input.viewOnly,
@@ -533,14 +809,17 @@ export class MobileDeskClient {
     }
 
     this.activeRequestId = requestId
+    const prevFrame = reconnectAttempt > 0 ? this.session.frameDataUrl : null
     this.session = {
       ...emptySession(),
-      state: 'connecting',
+      state: reconnectAttempt > 0 ? 'reconnecting' : 'connecting',
       sessionId: requestId,
       targetDeskId: id,
       relayUrl,
       viewOnly: Boolean(input.viewOnly),
       quality: readDefaultQuality(),
+      frameDataUrl: prevFrame,
+      reconnectAttempt,
     }
     this.emit()
 
@@ -559,7 +838,7 @@ export class MobileDeskClient {
           requestId,
           targetDeskId: id,
           peerId: readOrCreatePeerId(),
-          peerName: 'Remote Desk Mobile',
+          peerName: 'Near Mobile',
           peerOs: mobilePlatformLabel(),
           pin: input.pin?.trim() || undefined,
           requestedPermissions,
@@ -581,6 +860,7 @@ export class MobileDeskClient {
               return
             this.stopConnectTimeout()
             if (!msg.accepted) {
+              this.lastConnectInput = null
               this.teardownSocket(ws)
               this.session.state = 'error'
               this.session.error = msg.reason || 'Remote host rejected the connection'
@@ -593,9 +873,24 @@ export class MobileDeskClient {
             this.session.sessionId = msg.requestId || requestId
             this.session.remoteName = msg.hostName || formatDeskId(id)
             this.session.remoteOs = msg.hostOs || 'macOS'
+            this.session.reconnectAttempt = 0
             this.session.error = null
             setKeepAwakeSafe(true)
             this.sendJson({ type: 'quality', sessionId: this.session.sessionId, quality: this.session.quality })
+            this.emit()
+          }
+          else if (msg.type === 'displays-info') {
+            if (Array.isArray(msg.displays)) {
+              this.session.displays = msg.displays.map((d: any, idx: number) => ({
+                index: Number(d.index || idx + 1),
+                id: typeof d.id === 'number' ? d.id : undefined,
+                width: Number(d.width || 1440),
+                height: Number(d.height || 900),
+                isMain: Boolean(d.isMain),
+              }))
+            }
+            if (typeof msg.activeDisplay === 'number')
+              this.session.activeDisplay = msg.activeDisplay
             this.emit()
           }
           else if (msg.type === 'frame') {
@@ -621,12 +916,14 @@ export class MobileDeskClient {
             }
           }
           else if (msg.type === 'error') {
+            this.lastConnectInput = null
             this.teardownSocket(ws)
             this.session.state = 'error'
             this.session.error = msg.message || msg.reason || 'Remote host reported an error'
             this.emit()
           }
           else if (msg.type === 'disconnect') {
+            this.lastConnectInput = null
             this.teardownSocket(ws)
             this.session = { ...emptySession(), lastAction: msg.reason || 'Session ended by host' }
             this.emit()
@@ -651,10 +948,16 @@ export class MobileDeskClient {
           setKeepAwakeSafe(false)
           this.ws = null
         }
+        if (wasActiveSocket && (this.session.state === 'connected' || this.session.state === 'view-only')) {
+          // Transient Wi-Fi/5G drop during an active session: auto-reconnect cleanly!
+          if (this.scheduleAutoReconnect())
+            return
+        }
         if (
           wasActiveSocket
           && (
             this.session.state === 'connecting'
+            || this.session.state === 'reconnecting'
             || this.session.state === 'connected'
             || this.session.state === 'view-only'
             || this.session.state === 'awaiting-approval'
@@ -679,15 +982,15 @@ export class MobileDeskClient {
       this.session.error = err instanceof Error ? err.message : 'Failed to open WebSocket connection'
       this.emit()
     }
-
-    return this.snapshot()
   }
 
   disconnect(emitState = true): void {
     this.stopHeartbeat()
     this.stopConnectTimeout()
+    this.stopReconnectTimer()
     setKeepAwakeSafe(false)
     this.activeRequestId = null
+    this.lastConnectInput = null
     if (this.ws) {
       const socket = this.ws
       this.ws = null
@@ -712,6 +1015,7 @@ export class MobileDeskClient {
 
   setDisplay(display: number): void {
     const normalized = Math.max(1, Math.min(16, Math.floor(Number.isFinite(display) ? display : 1)))
+    this.session.activeDisplay = normalized
     if ((this.session.state === 'connected' || this.session.state === 'view-only') && this.session.sessionId) {
       this.session.lastAction = `Display ${normalized}`
       this.sendJson({ type: 'display', sessionId: this.session.sessionId, display: normalized })
@@ -726,13 +1030,29 @@ export class MobileDeskClient {
       return
     this.session.cursorX = clamp01(normalizedX)
     this.session.cursorY = clamp01(normalizedY)
-    this.session.lastAction = button === 'right' ? 'Tap right click' : 'Tap click'
+    this.session.lastAction = button === 'right' ? 'Right click' : 'Tap click'
     this.sendJson({
       type: 'input',
       sessionId: this.session.sessionId,
       event: { kind: 'mouse-click', x: this.session.cursorX, y: this.session.cursorY, button },
     })
     this.emit()
+  }
+
+  /** Smooth relative trackpad glide (deltas in normalized 0..1 screen space). */
+  glideCursor(dxNorm: number, dyNorm: number): void {
+    if (!this.canControlSession())
+      return
+    if (!Number.isFinite(dxNorm) || !Number.isFinite(dyNorm))
+      return
+    const gain = this.session.fastCursor ? 1.8 : 1.0
+    this.session.cursorX = clamp01(this.session.cursorX + dxNorm * gain)
+    this.session.cursorY = clamp01(this.session.cursorY + dyNorm * gain)
+    this.sendJson({
+      type: 'input',
+      sessionId: this.session.sessionId,
+      event: { kind: 'mouse-move', x: this.session.cursorX, y: this.session.cursorY },
+    })
   }
 
   moveCursor(dx: number, dy: number): void {
@@ -775,14 +1095,14 @@ export class MobileDeskClient {
     this.emit()
   }
 
-  scroll(dy: number): void {
+  scroll(dy: number, dx = 0): void {
     if (!this.canControlSession())
       return
     this.session.lastAction = dy < 0 ? 'Scroll up' : 'Scroll down'
     this.sendJson({
       type: 'input',
       sessionId: this.session.sessionId,
-      event: { kind: 'scroll', x: this.session.cursorX, y: this.session.cursorY, dx: 0, dy },
+      event: { kind: 'scroll', x: this.session.cursorX, y: this.session.cursorY, dx, dy },
     })
     this.emit()
   }
@@ -821,6 +1141,24 @@ export class MobileDeskClient {
       text,
     })
     this.emit()
+  }
+
+  sendAnnotationPoint(x: number, y: number, color = '#2dd4bf'): void {
+    if (!this.session.sessionId)
+      return
+    this.sendJson({
+      type: 'cursor-presence',
+      sessionId: this.session.sessionId,
+      cursor: {
+        peerId: readOrCreatePeerId(),
+        peerName: 'Near Mobile',
+        color,
+        x: clamp01(x),
+        y: clamp01(y),
+        visible: true,
+        updatedAt: Date.now(),
+      },
+    })
   }
 }
 
