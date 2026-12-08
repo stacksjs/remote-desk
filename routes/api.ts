@@ -12,6 +12,8 @@ import {
   validateDeskInputEvent,
 } from '../app/Support/desk-security'
 import {
+  consumePendingDeepLink,
+  createDeskEventStream,
   ensureLocalRelayIfLoopback,
   getDeskManager,
   getLocalRelayStatus,
@@ -101,19 +103,49 @@ function handleDeskQr(request: Request) {
   if (denied)
     return denied
   const snap = getDeskManager().snapshot()
+  const localRelay = getLocalRelayStatus()
+  let effectiveQrRelay = snap.relayUrl
+  if (localRelay.running && localRelay.bindLan && localRelay.lanUrl) {
+    try {
+      const host = snap.relayUrl ? new URL(snap.relayUrl).hostname : '127.0.0.1'
+      if (host === '127.0.0.1' || host === 'localhost' || host === '::1')
+        effectiveQrRelay = localRelay.lanUrl
+    }
+    catch {
+      effectiveQrRelay = localRelay.lanUrl
+    }
+  }
   const params = new URLSearchParams()
-  if (snap.relayUrl) params.set('relay', snap.relayUrl)
+  if (effectiveQrRelay) params.set('relay', effectiveQrRelay)
   if (snap.alias) params.set('name', snap.alias)
   const url = `remotedesk://connect/${snap.deskId}?${params.toString()}`
   return response.json({
     success: true,
     url,
+    relayUrl: effectiveQrRelay,
     svg: renderSVG(url, { border: 1 }),
   })
 }
 
 route.get('/desk/qr', handleDeskQr)
 route.post('/desk/qr', handleDeskQr)
+
+route.get('/desk/stream', (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  return createDeskEventStream(request)
+})
+
+route.get('/desk/pending-link', (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  return response.json({
+    success: true,
+    link: consumePendingDeepLink(),
+  })
+})
 
 function handleDeskFrame(request: Request) {
   const denied = desktopGuard(request)
@@ -317,6 +349,20 @@ route.post('/desk/quality', async (request: Request) => {
   })
 })
 
+route.post('/desk/display', async (request: Request) => {
+  const denied = desktopGuard(request)
+  if (denied)
+    return denied
+  const payload = await readBody(request)
+  const display = Number(payload.display)
+  if (!Number.isInteger(display) || display < 1 || display > 16)
+    return response.json({ success: false, error: 'Display index must be an integer between 1 and 16' }, 400)
+  return response.json({
+    success: true,
+    desk: getDeskManager().setDisplay(display),
+  })
+})
+
 route.post('/desk/clipboard', async (request: Request) => {
   const denied = desktopGuard(request)
   if (denied)
@@ -349,12 +395,15 @@ route.post('/desk/address/upsert', async (request: Request) => {
   if (denied)
     return denied
   const payload = await readBody(request)
+  if (payload.relayUrl !== undefined && payload.relayUrl !== '' && !isValidRelayUrl(payload.relayUrl))
+    return response.json({ success: false, error: 'Relay URL must be a valid ws:// or wss:// address' }, 400)
   const manager = getDeskManager()
   const entry = {
     id: String(payload.id || ''),
     alias: typeof payload.alias === 'string' ? payload.alias.trim().slice(0, 64) : undefined,
     notes: typeof payload.notes === 'string' ? payload.notes.trim().slice(0, 240) : undefined,
     favorite: typeof payload.favorite === 'boolean' ? payload.favorite : undefined,
+    relayUrl: typeof payload.relayUrl === 'string' ? payload.relayUrl.trim() : undefined,
   }
   const result = manager.upsertAddress(entry)
   return response.json(result, result.success ? 200 : 400)
@@ -391,8 +440,9 @@ route.post('/desk/relay/start', async (request: Request) => {
   const payload = await readBody(request)
   const rawPort = Number(payload.port ?? 4443)
   const port = Number.isInteger(rawPort) && rawPort >= 0 && rawPort <= 65535 ? rawPort : 4443
+  const bindLan = payload.bindLan === true
   try {
-    const localRelay = startLocalRelay(port)
+    const localRelay = startLocalRelay(port, { bindLan })
     return response.json({
       success: true,
       localRelay,

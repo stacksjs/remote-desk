@@ -9,6 +9,11 @@ import {
   validateDeskConfigPatch,
   validateDeskInputEvent,
 } from '../app/Support/desk-security'
+import {
+  consumePendingDeepLink,
+  parseDesktopDeepLink,
+  setPendingDeepLink,
+} from '../app/Support/desk-service'
 import { HardenedDeskRelay } from '../app/Support/hardened-relay'
 
 async function openSocket(url: string): Promise<{ ws: WebSocket, messages: Array<Record<string, unknown>> }> {
@@ -268,5 +273,23 @@ describe('HardenedDeskRelay', () => {
     await waitFor(() => viewer.messages.some(m => m.requestId === 'req-3' && m.accepted === false))
     // Pending requests 1 & 2 expire cleanly after pendingTtlMs
     await waitFor(() => relay.pendingRequestCount === 0, 2500)
+  })
+
+  it('parses and consumes remotedesk:// and https:// deep-link invitations safely', () => {
+    const parsed1 = parseDesktopDeepLink('remotedesk://connect/482910374?relay=wss%3A%2F%2Frelay.desk.localtunnel.dev%2Fdesk%2Fws&pin=1234')
+    expect(parsed1?.id).toBe('482910374')
+    expect(parsed1?.relay).toBe('wss://relay.desk.localtunnel.dev/desk/ws')
+    expect(parsed1?.pin).toBe('1234')
+
+    const parsed2 = parseDesktopDeepLink('https://remotedesk.app/pair?id=482%20910%20374&relay=javascript:alert(1)')
+    expect(parsed2?.id).toBe('482910374')
+    expect(parsed2?.relay).toBeUndefined()
+
+    expect(parseDesktopDeepLink('javascript:alert(1)')).toBeNull()
+    expect(parseDesktopDeepLink('remotedesk://connect/not-a-desk-id')).toBeNull()
+
+    setPendingDeepLink('remotedesk://connect/482910374')
+    expect(consumePendingDeepLink()?.id).toBe('482910374')
+    expect(consumePendingDeepLink()).toBeNull()
   })
 })

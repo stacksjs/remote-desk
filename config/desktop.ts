@@ -14,12 +14,14 @@ export default {
     bundleId: 'com.stacksjs.remote-desk',
     agent: true,
     nativeScreens: ['Main'],
+    urlSchemes: ['remotedesk'],
     window: { width: 1060, height: 660, minWidth: 740, minHeight: 540 },
   },
   webview: {
     appName: 'Remote Desk',
     appId: 'com.stacksjs.remote-desk',
     description: 'Self-hosted remote desktop for macOS built with Stacks, STX, Craft, and ts-remote-desk.',
+    urlSchemes: ['remotedesk'],
     window: {
       title: 'Remote Desk',
       width: 1060,
@@ -34,7 +36,7 @@ export default {
     },
     macos: {
       bundleId: 'com.stacksjs.remote-desk',
-      minimumSystemVersion: '15.0',
+      minimumSystemVersion: '13.0',
       category: 'public.app-category.utilities',
     },
   },

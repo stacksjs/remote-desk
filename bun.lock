@@ -13,7 +13,7 @@
         "@stacksjs/stx": "0.2.978",
         "localtunnels": "^0.3.2",
         "stacks": "^0.75.735",
-        "ts-remote-desk": "github:stacksjs/ts-remote-desk#v0.1.2",
+        "ts-remote-desk": "github:stacksjs/ts-remote-desk#v0.1.3",
         "uqr": "^0.1.3",
       },
       "devDependencies": {
@@ -480,7 +480,7 @@
 
     "ts-rate-limiter": ["ts-rate-limiter@0.4.10", "", { "hasInstallScript": true, "bin": { "ts-rate-limiter": "./dist/bin/init-config.js" } }, "sha512-z6ZbPeGYOf65oJvvapuChN7hA7180hPeDvUVhQCgVy7kgk8dH42NA6pCB9Ni/O2vdxPQnpqDdL385RyFZgOaJg=="],
 
-    "ts-remote-desk": ["ts-remote-desk@github:stacksjs/ts-remote-desk#9980839", { "hasInstallScript": true, "bin": { "ts-remote-desk": "./dist/bin/cli.js" } }, "stacksjs-ts-remote-desk-9980839", "sha512-PH+LsIkBdfaC93oFDn40Nj1lEQL0BS8UcEoNbESLtV1X8GinYyPRtc55D3sfO8qxxWcbL31ofdqcRpDCsPvOLA=="],
+    "ts-remote-desk": ["ts-remote-desk@github:stacksjs/ts-remote-desk#7386c56", { "hasInstallScript": true, "bin": { "ts-remote-desk": "./dist/bin/cli.js" } }, "stacksjs-ts-remote-desk-7386c56", "sha512-RE2lXbQvZIJaCmW8fEzt5HIX4hoN3fnChfiLTZpMUK32G3b810QeHqVAg6HAuJHkt3kSIBhPS6pBKn49q7sfdg=="],
 
     "ts-security-crypto": ["ts-security-crypto@0.0.2", "", {}, "sha512-jL/9lM7FohuuDjCYpERAzvrj3FmrLD56PITJeqmER4AabW8HyMmDjWHup0XSLwjNgvN6rVHk3gLFGVmkbEKzcA=="],
 

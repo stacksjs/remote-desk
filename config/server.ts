@@ -143,5 +143,6 @@ export default {
    */
   security: {
     embeddable: [],
+    csp: 'report-only',
   },
 } satisfies ServerConfig
