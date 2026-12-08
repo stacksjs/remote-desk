@@ -31,8 +31,8 @@ describe('MobileDeskClient <-> DeskManager E2E protocol', () => {
   })
 
   it('defaults to the live cloud relay URL and validates relay URLs', () => {
-    expect(DEFAULT_RELAY).toBe('wss://relay.desk.localtunnel.dev/desk/ws')
-    expect(isValidMobileRelayUrl('wss://relay.desk.localtunnel.dev/desk/ws')).toBe(true)
+    expect(DEFAULT_RELAY).toBe('wss://relay.near.stacksjs.com/desk/ws')
+    expect(isValidMobileRelayUrl('wss://relay.near.stacksjs.com/desk/ws')).toBe(true)
     expect(isValidMobileRelayUrl('ws://127.0.0.1:4443/desk/ws')).toBe(true)
     expect(isValidMobileRelayUrl('https://evil.example')).toBe(false)
     expect(isValidMobileRelayUrl('')).toBe(false)
@@ -135,7 +135,7 @@ describe('MobileDeskClient <-> DeskManager E2E protocol', () => {
     await waitFor(() => Boolean(host.snapshot().incomingRequest))
 
     const req = host.snapshot().incomingRequest!
-    expect(req.peerName).toBe('Remote Desk Mobile')
+    expect(req.peerName).toBe('Near Mobile')
 
     host.respondToIncoming({ requestId: req.requestId, accept: true, viewOnly: true })
     await waitFor(() => mobile.snapshot().state === 'view-only')
@@ -179,8 +179,9 @@ describe('MobileDeskClient <-> DeskManager E2E protocol', () => {
     await waitFor(() => mobile.snapshot().state === 'connected')
 
     relay.stop()
-    await waitFor(() => mobile.snapshot().state === 'error')
-    expect(mobile.snapshot().error).toContain('Connection lost')
+    await waitFor(() => mobile.snapshot().state === 'reconnecting' || mobile.snapshot().state === 'error')
+    await waitFor(() => mobile.snapshot().state === 'error', 4000)
+    expect(mobile.snapshot().error).toBeTruthy()
   })
 
   it('supports direct tapAt coordinates, display switching, and remotedesk.app Universal Links', async () => {

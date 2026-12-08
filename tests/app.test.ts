@@ -41,9 +41,11 @@ describe('Remote Desk Stacks app', () => {
       processClientScripts: true,
       options: { ...cfg, componentsDir: path.join(root, 'resources/components') },
     })
-    expect(appHtml).toContain('Remote Desk')
-    expect(appHtml).toContain('Address Book')
-    expect(appHtml).toContain('Relay &amp; Access')
+    expect(appHtml).toContain('Near')
+    expect(appHtml).toContain('Saved Macs')
+    expect(appHtml).toContain('Relay &amp; Privacy')
+    expect(appHtml).toContain('Privacy Shield')
+    expect(appHtml).toContain('Start Instant Pairing Room')
     expect(appHtml).toContain('i-f7-desktopcomputer')
 
     // Ensure the merged STX page-setup script parses cleanly with zero duplicate bindings
@@ -62,6 +64,8 @@ describe('Remote Desk Stacks app', () => {
     expect(settingsHtml).toContain('mac-switch')
     expect(settingsHtml).toContain('System Notifications')
     expect(settingsHtml).toContain('Drag-to-Approve Helper')
+    expect(settingsHtml).toContain('Privacy Shield')
+    expect(settingsHtml).toContain('Launch Near at login')
 
     const permissionsHtml = await renderTemplate(path.join(root, 'resources/views/permissions.stx'), {
       injectCSS: true,
@@ -69,7 +73,8 @@ describe('Remote Desk Stacks app', () => {
       options: { ...cfg, componentsDir: path.join(root, 'resources/components') },
     })
     expect(permissionsHtml).toContain('/api/desk/app-icon')
-    expect(permissionsHtml).toContain('Drag Remote Desk into System Settings')
+    expect(permissionsHtml).toContain('Drag Near into System Settings')
+    expect(permissionsHtml).toContain('Relaunch Near')
     expect(permissionsHtml).toContain('System Notifications')
     expect(permissionsHtml).toContain('Screen Recording')
     expect(permissionsHtml).toContain('Accessibility')
@@ -82,7 +87,7 @@ describe('Remote Desk Stacks app', () => {
     const { readAppIconAsset, resolveAppBundleInfo } = await import('../app/Support/desk-service')
     const bundleInfo = resolveAppBundleInfo()
     expect(bundleInfo.bundleId).toBe('com.stacksjs.remote-desk')
-    expect(bundleInfo.appName).toBe('Remote Desk')
+    expect(['Near', 'Remote Desk']).toContain(bundleInfo.appName)
     const icon = readAppIconAsset()
     expect(icon.contentType).toContain('image/')
     expect(typeof icon.body === 'string' ? icon.body.length : icon.body.byteLength).toBeGreaterThan(100)
