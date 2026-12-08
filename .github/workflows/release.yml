@@ -137,6 +137,7 @@ jobs:
       - name: Package, sign, and notarize macOS DMG and ZIP
         env:
           VERSION: ${{ needs.meta.outputs.version }}
+          RELEASE_TAG: ${{ needs.meta.outputs.tag }}
           SIGN_ID: ${{ steps.pantry.outputs.apple-signing-identity || vars.DESKTOP_SIGNING_IDENTITY_NAME }}
           HAS_NOTARY: ${{ steps.flags.outputs.has_notary }}
         run: |
@@ -164,13 +165,20 @@ jobs:
             ditto -c -k --keepParent "$app_path" "$zip_out"
           fi
 
+          bun scripts/generate-update-manifest.ts \
+            --repository "${GITHUB_REPOSITORY:-stacksjs/remote-desk}" \
+            --version "$VERSION" \
+            --tag "${RELEASE_TAG:-v${VERSION}}" \
+            --darwin "$zip_out" \
+            --output "release-macos/update.json"
+
           staging="$RUNNER_TEMP/dmg-stage"
           rm -rf "$staging"
           mkdir -p "$staging"
           cp -R "$app_path" "$staging/"
           ln -s /Applications "$staging/Applications"
           dmg_mb=$(du -sm "$staging" | awk '{print $1 + 64}')
-          hdiutil create -volname "Remote Desk" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"
+          hdiutil create -volname "Remote Desk ${VERSION}" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"
           if [ -n "$sign_id" ]; then
             codesign --force --timestamp --sign "$sign_id" "$dmg_out"
           fi
@@ -178,7 +186,7 @@ jobs:
             xcrun notarytool submit "$dmg_out" --keychain-profile remotedesk-notary --wait
             xcrun stapler staple "$dmg_out"
           fi
-          find storage/framework/desktop-dmg storage/framework/desktop-dist -maxdepth 2 \( -name '*.dmg' -o -name 'update.json' -o -name '*.zip' \) -exec cp {} release-macos/ \; 2>/dev/null || true
+          find storage/framework/desktop-dmg storage/framework/desktop-dist -maxdepth 2 \( -name '*.dmg' -o -name '*.zip' \) -exec cp {} release-macos/ \; 2>/dev/null || true
           ls -la release-macos
 
       - name: Stage macOS release artifacts

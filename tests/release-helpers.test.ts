@@ -1,4 +1,8 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'bun:test'
+import { generateUpdateManifestFile } from '../scripts/generate-update-manifest'
 import {
   appleExportDownloadUrl,
   appleStoreExport,
@@ -90,5 +94,33 @@ describe('iosRelease helpers', () => {
       { version: '0.1.0', build: 3 },
       'TEAM123',
     )).toThrow()
+  })
+
+  it('generates a SHA-256 update.json manifest pointing at the GitHub release darwin zip', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rd-manifest-'))
+    try {
+      const zipPath = join(dir, 'Remote-Desk-0.2.0-darwin-arm64.zip')
+      const outPath = join(dir, 'update.json')
+      writeFileSync(zipPath, 'fake-zip-payload')
+
+      const manifest = generateUpdateManifestFile({
+        repository: 'stacksjs/remote-desk',
+        version: '0.2.0',
+        tag: 'v0.2.0',
+        darwinArtifact: zipPath,
+        outputPath: outPath,
+      })
+
+      const written = JSON.parse(readFileSync(outPath, 'utf8'))
+      expect(manifest.version).toBe('0.2.0')
+      expect(written.version).toBe('0.2.0')
+      expect(written.platforms?.darwin?.url).toBe(
+        'https://github.com/stacksjs/remote-desk/releases/download/v0.2.0/Remote-Desk-0.2.0-darwin-arm64.zip',
+      )
+      expect(written.platforms?.darwin?.sha256).toMatch(/^[a-f0-9]{64}$/)
+    }
+    finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

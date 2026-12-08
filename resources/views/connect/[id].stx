@@ -1,0 +1,98 @@
+<script server>
+const noindex = true
+const releasesUrl = 'https://github.com/stacksjs/remote-desk/releases/latest'
+</script>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Connect to Remote Desk</title>
+  @appearanceBootstrap({
+    storageKey: 'remote-desk-appearance',
+    colorMode: { key: 'colorMode', attribute: 'color-mode', default: 'system' },
+  })
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      color-scheme: light;
+      --bg: #f4f6fa; --surface: #ffffff; --ink: #121826; --muted: #4f5c73;
+      --line: rgba(18, 24, 38, 0.12); --accent: #1d5bd6;
+    }
+    :root.dark {
+      color-scheme: dark;
+      --bg: #0a0e16; --surface: #131a26; --ink: #f3f6fb; --muted: #9aa7bd;
+      --line: rgba(255, 255, 255, 0.12); --accent: #6cb2ff;
+    }
+    body {
+      font-family: -apple-system, 'SF Pro Text', BlinkMacSystemFont, system-ui, sans-serif;
+      background: var(--bg); color: var(--ink); min-height: 100vh;
+      display: grid; place-items: center; padding: 24px;
+    }
+    .card {
+      width: 100%; max-width: 460px; background: var(--surface);
+      border: 1px solid var(--line); border-radius: 22px; padding: 32px;
+      text-align: center;
+    }
+    h1 { font-size: 24px; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .sub { font-size: 14px; color: var(--muted); margin-bottom: 20px; }
+    .code {
+      font-family: 'SF Mono', Menlo, ui-monospace, monospace;
+      font-size: 26px; font-weight: 700; letter-spacing: 0.08em;
+      padding: 14px 18px; border-radius: 14px; border: 1px solid var(--line);
+      margin-bottom: 18px;
+    }
+    .actions { display: flex; flex-direction: column; gap: 10px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      height: 42px; padding: 0 18px; border-radius: 999px;
+      font-size: 14px; font-weight: 600; text-decoration: none;
+      border: 1px solid var(--line); color: var(--ink); background: transparent;
+    }
+    .btn-primary { background: var(--accent); color: #fff; border-color: transparent; }
+    :root.dark .btn-primary { color: #071842; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1 :text="hostName()">Remote Desk Invite</h1>
+    <p class="sub">Open this invite in the Remote Desk app on macOS, iOS, or Android to request a remote session.</p>
+    <div class="code" :text="formattedId()"></div>
+    <div class="actions">
+      <a class="btn btn-primary" :href="deepLink()">Open in Remote Desk</a>
+      <a class="btn" href="{{ releasesUrl }}" rel="noreferrer">Download Remote Desk</a>
+      <a class="btn" href="/">Back to Home</a>
+    </div>
+  </main>
+
+  <script client>
+    import { formatDeskCode } from '../../functions/desk-api'
+
+    const deskDigits = state('')
+    const hostName = state('Remote Desk Invite')
+    const deepLink = state('remotedesk:///')
+    const formattedId = derived(() => deskDigits() ? formatDeskCode(deskDigits()) : 'Enter Desk ID in App')
+
+    onMount(() => {
+      const params = new URLSearchParams(location.search)
+      const pathSegments = location.pathname.replace(/^\/+/, '').split('/').filter(Boolean)
+      const rawId = pathSegments[1] || params.get('id') || ''
+      const digits = rawId.replace(/\D/g, '').slice(0, 9)
+      if (digits.length === 9) {
+        deskDigits.set(digits)
+        const name = params.get('name')?.trim()
+        if (name)
+          hostName.set(`Connect to ${name}`)
+        const qs = new URLSearchParams()
+        const relay = params.get('relay')?.trim()
+        if (relay) qs.set('relay', relay)
+        if (name) qs.set('name', name)
+        const suffix = qs.toString() ? `?${qs.toString()}` : ''
+        deepLink.set(`remotedesk://connect/${digits}${suffix}`)
+      }
+    })
+  </script>
+</body>
+</html>
