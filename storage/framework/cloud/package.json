@@ -43,7 +43,7 @@
   },
   "devDependencies": {
     "@stacksjs/cli": "^0.75.735",
-    "better-dx": "^0.2.39",
+    "better-dx": "^0.2.47",
     "@stacksjs/env": "^0.75.735"
   }
 }
